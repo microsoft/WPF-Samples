@@ -41,15 +41,15 @@ PARAMETERS
         You can identify this by loking at global.json sdk.version property, or <TargetFramework> property
         in project files im this repo.
 
-        Alternative TargetFramework can be supplied to build. Currently, netcoreapp3.1 (default),
-        net6.0-windows, net7.0-windows, net8.0-windows, net9.0-windows and net10.0-windows are supported.
+        Alternative TargetFramework can be supplied to build. Currently, netcoreapp3.1,
+        net6.0-windows, net7.0-windows, net8.0-windows, net9.0-windows, net10.0-windows and net11.0-windows (default) are supported.
 
     -DryRun [<SwitchParameter>]
         When this switch is specified, the build is simulated, but the actual build is not run.
 
     -UseMsBuild [<SwitchParameter>]
         When this switch is specified, MSBuild is used as the build engine instead of dotnet.exe.
-        This requires that VS2022 be installed and avaialble on the local machine.
+        This requires that Visual Studio 2026 (v18.12) be installed and available on the local machine.
 
         Some projects in this repo can be built only using MSBuild.
 
@@ -64,9 +64,9 @@ PARAMETERS
 
     Builds the repo
     -------------------------- EXAMPLE 2 --------------------------
-    PS C:\>build.ps1 -TargetFramework net10.0-windows -UseMsBuild
+    PS C:\>build.ps1 -TargetFramework net11.0-windows -UseMsBuild
 
-    Builds the repo using MSBuild for net10.0-windows TFM
+    Builds the repo using MSBuild for net11.0-windows TFM
     -------------------------- EXAMPLE 3 --------------------------
     PS C:\>build.ps1 -UseMsBuild -Platform x86 -Configuration Release
 
