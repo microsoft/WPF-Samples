@@ -1,7 +1,7 @@
 # WPF-Samples
 
 This repo contains the samples that demonstrate the API usage patterns and popular features for the Windows Presentation Foundation in the .NET for Desktop. These samples were initially hosted on MSDN \( https://msdn.microsoft.com/ \), and we are gradually 
-moving all the interesting WPF samples over to GitHub. All the samples have been retargeted to  [.NET 10.0](https://dotnet.microsoft.com/en-us/download).
+moving all the interesting WPF samples over to GitHub. The modern .NET samples target [.NET 11.0](https://dotnet.microsoft.com/en-us/download/dotnet/11.0). Legacy .NET Framework and native interop projects retain their compatibility targets.
 
 You can also find an archive of samples targeting .NET 4.7.2 in the [netframework](https://github.com/microsoft/WPF-Samples/tree/netframework) branch.
 
@@ -21,13 +21,13 @@ Help us improve out samples by sending us a pull-request or opening a [GitHub Is
 
 ## WPF development
 
-### For current .NET version (.NET 10) - main branch
+### For current .NET version (.NET 11) - main branch
 
-These samples require Visual Studio 2026(v18.1) to build, test, and deploy, and also require the most recent .NET 10 SDK.
+These samples require Visual Studio 2026(v18.12) to build, test, and deploy, and also require the .NET 11 SDK.
 
    [Get a free copy of Visual Studio 2026 Community Edition](https://aka.ms/vs)
 
-   [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+   [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)
 
 ### For older .NET versions - release/x.x branches
 
@@ -47,16 +47,16 @@ To use the samples with Git, clone the WPF-Samples repository with 'git clone ht
 
 After cloning the WPF-Samples respository, there will be two solution files in the root directory: WPF-Samples.sln and WPF-Samples.msbuild.sln 
 
-* To build the samples, open one of the solution files in Visual Studio 2022 and build the solution.
+* To build the samples, open one of the solution files in Visual Studio 2026 and build the solution.
 * Alternatively, navigate to the directory of a sample and build with 'dotnet build' or 'msbuild' specifying the target project file. 
 * WPF-Samples.msbuild.sln contains projects that can be built only with `msbuild` or Visual Studio, and will not compile with `dotnet build`. These projects contain C++ code, for which there is no support in `dotnet build`
 
-The easiest way to use these samples without using Git is to download the zip file containing the current version (using the link below or by clicking the "Download ZIP" button on the [repo](https://github.com/microsoft/WPF-Samples?tab=readme-ov-file) page). You can then unzip the entire archive and use the samples in Visual Studio 2022.
+The easiest way to use these samples without using Git is to download the zip file containing the current version (using the link below or by clicking the "Download ZIP" button on the [repo](https://github.com/microsoft/WPF-Samples?tab=readme-ov-file) page). You can then unzip the entire archive and use the samples in Visual Studio 2026.
 
    [Download the samples ZIP](../../archive/main.zip)
 
    **Notes:** 
    * Before you unzip the archive, right-click it, select Properties, and then select Unblock.
    * Most samples should work independently
-   * By default, all the samples target .NET 10.0. (Installers for the .NET 10 SDK can be found at <https://dotnet.microsoft.com/en-us/download>)
+   * By default, the modern .NET samples target .NET 11.0. (Installers for the .NET 11 SDK can be found at <https://dotnet.microsoft.com/en-us/download/dotnet/11.0>)
 

@@ -35,38 +35,38 @@ stages:
      - name: _ToolPlatform
        value: x86
      - name: _TargetFramework
-       value: 'net10.0-windows'
+       value: 'net11.0-windows'
     strategy:
      matrix:
       Debug-AnyCPU:
         _Configuration: Debug
         _Platform: 'Any CPU'
-        _TargetFramework: 'net10.0-windows'
+        _TargetFramework: 'net11.0-windows'
         _ToolPlatform: x86
       Debug-x64:
         _Configuration: Debug
         _Platform: 'x64'
-        _TargetFramework: 'net10.0-windows'
+        _TargetFramework: 'net11.0-windows'
         _ToolPlatform: x64
       Debug-x86:
         _Configuration: Debug
         _Platform: 'x86'
-        _TargetFramework: 'net10.0-windows'
+        _TargetFramework: 'net11.0-windows'
         _ToolPlatform: x86
       Release-AnyCPU:
         _Configuration: Release
         _Platform: 'Any CPU'
-        _TargetFramework: 'net10.0-windows'
+        _TargetFramework: 'net11.0-windows'
         _ToolPlatform: x86
       Release-x64:
         _Configuration: Release
         _Platform: 'x64'
-        _TargetFramework: 'net10.0-windows'
+        _TargetFramework: 'net11.0-windows'
         _ToolPlatform: x64
       Release-x86:
         _Configuration: Release
         _Platform: 'x86'
-        _TargetFramework: 'net10.0-windows'
+        _TargetFramework: 'net11.0-windows'
         _ToolPlatform: x86
     steps:
      - task: NuGetToolInstaller@1
@@ -88,10 +88,15 @@ stages:
        inputs:
         restoreSolution: '$(solution)'
      
-     - task: NuGetCommand@2
-       displayName: 'Restore MSBuild-only .NET Core Samples Using NuGet'
+     - task: VSBuild@1
+       displayName: 'Restore MSBuild-only .NET Core Samples using VSBuild'
        inputs:
-        restoreSolution: '$(msbuildonlysolution)'
+        vsVersion: latest
+        solution: '$(msbuildonlysolution)'
+        platform: '$(_Platform)'
+        msbuildArchitecture: '$(_ToolPlatform)'
+        configuration: '$(_Configuration)'
+        msbuildArgs: /t:Restore /p:LangVersion=$(LangVersion)
 
      - task: NuGetCommand@2
        displayName: 'Restore WPF Gallery Using NuGet'
