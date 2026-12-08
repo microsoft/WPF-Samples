@@ -12,7 +12,9 @@
     OS. 
     
     amd64 is equivalent to x64 
-    AnyCPU and 'Any CPU' and Win32 are equivalent to x86 
+    Win32 is equivalent to x86 
+    'Any CPU' is equivalent to AnyCPU 
+    AnyCPU builds without an explicit PlatformTarget, and publishes for the RuntimeIdentifier of the current OS. 
 .PARAMETER Configuration 
     The build configuration
     
@@ -98,57 +100,38 @@ Function Fixup-Platform{
     return 'x64'
   }
 
-  if ($Platform -iin @('AnyCPU', 'Any CPU', 'Win32')) {
+  if ($Platform -ieq 'Win32') {
     return 'x86'
+  }
+
+  if ($Platform -ieq 'Any CPU') {
+    return 'AnyCPU'
   }
 
   return $Platform
 }
 
+Function Get-HostRID {
+   switch ($env:PROCESSOR_ARCHITECTURE) {
+    'ARM64' {'win-arm64'}
+    'x86'   {'win-x86'}
+    default {'win-x64'}
+   }
+}
+
 Function Identify-RID {
    param(
-    [ValidateSet('x86', 'x64', 'amd64', 'AnyCPU', 'Any CPU', 'Win32', 'ARM64', IgnoreCase=$true)]
+    [ValidateSet('x86', 'x64', 'AnyCPU', 'ARM64', IgnoreCase=$true)]
     [string]$Platform
    )
 
    switch($Platform) 
    {
-    {$_ -iin @('x86', 'AnyCPU', 'Any CPU', 'Win32')} {'win-x86'}
-    {$_ -iin @('x64', 'amd64')} {'win-x64'}
-    {$_ -iin @('ARM64', 'ARM64')} {'win-arm64'}
+    'x86'    {'win-x86'}
+    'x64'    {'win-x64'}
+    'ARM64'  {'win-arm64'}
+    'AnyCPU' {Get-HostRID}
    }
-}
-
-Function Get-VsWhere {
-    $vsWhereVersion = '3.1.7'
-    $globalJsonPath = Join-Path (Join-Path $Eng '..') 'global.json'
-    if (Test-Path $globalJsonPath) {
-        $vsWhereFromJson = (Get-Content $globalJsonPath -Raw | ConvertFrom-Json).tools.vswhere
-        if ($vsWhereFromJson) {
-            $vsWhereVersion = $vsWhereFromJson
-        }
-    }
-    $vsWhereDir = Join-Path (Join-Path (Join-Path (Join-Path $Eng '..') 'artifacts') 'tools') "vswhere\$vsWhereVersion"
-    $VsWhere = Join-Path $vsWhereDir 'vswhere.exe'
-
-    if (-not (Test-Path $VsWhere)) {
-        Ensure-Directory $vsWhereDir
-        Write-Host "Downloading vswhere $vsWhereVersion"
-        $ProgressPreference = 'SilentlyContinue'
-        try {
-            Invoke-WebRequest "https://netcorenativeassets.blob.core.windows.net/resource-packages/external/windows/vswhere/$vsWhereVersion/vswhere.exe" -UseBasicParsing -OutFile $VsWhere
-        } catch {
-            Write-Warning "Failed to download vswhere: $($_.Exception.Message)"
-            Remove-Item $VsWhere -Force -ErrorAction SilentlyContinue
-        }
-    }
-
-    if (Test-Path $VsWhere) {
-        return $VsWhere
-    }
-
-    Write-Warning "Cannot find vswhere"
-    return $null
 }
 
 Function Start-VsDevCmd {
@@ -211,7 +194,9 @@ Function Get-BuildArgs {
     $LangVersion = 'latest'
 
     if (-not $Restore) {
-        $BuildArgs = "$escapeparser /bl:$LogFile /p:Platform=$Platform /p:LangVersion=$LangVersion /p:PublishDir=$PublishDir /p:UseCommonOutputDirectory=true /p:TargetFramework=$TargetFramework /p:RuntimeIdentifier=$RuntimeIdentifier /clp:Summary;Verbosity=$Verbosity /nr:$NodeReuse"
+        # The solution's platform is named 'Any CPU' (with a space)
+        $SlnPlatform = if ($Platform -ieq 'AnyCPU') { '"Any CPU"' } else { $Platform }
+        $BuildArgs = "$escapeparser /bl:$LogFile /p:Platform=$SlnPlatform /p:LangVersion=$LangVersion /p:PublishDir=$PublishDir /p:UseCommonOutputDirectory=true /p:TargetFramework=$TargetFramework /p:RuntimeIdentifier=$RuntimeIdentifier /clp:Summary;Verbosity=$Verbosity /nr:$NodeReuse"
     } else {
         $BuildArgs = "$escapeparser /bl:$RestoreLogFile /p:TargetFramework=$TargetFramework /p:RuntimeIdentifier=$RuntimeIdentifier /clp:Summary;Verbosity=$Verbosity /nr:$NodeReuse"
     }

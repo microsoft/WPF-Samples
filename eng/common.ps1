@@ -75,3 +75,36 @@ function Add-EnvPath {
 
     Write-Verbose "Added $path to PATH variable"
 }
+
+Function Get-VsWhere {
+    $RepoRoot = Split-Path $PSScriptRoot -Parent
+    $vsWhereVersion = '3.1.7'
+    $globalJsonPath = Join-Path $RepoRoot 'global.json'
+    if (Test-Path $globalJsonPath) {
+        $vsWhereFromJson = (Get-Content $globalJsonPath -Raw | ConvertFrom-Json).tools.vswhere
+        if ($vsWhereFromJson) {
+            $vsWhereVersion = $vsWhereFromJson
+        }
+    }
+    $vsWhereDir = Join-Path (Join-Path (Join-Path $RepoRoot 'artifacts') 'tools') "vswhere\$vsWhereVersion"
+    $VsWhere = Join-Path $vsWhereDir 'vswhere.exe'
+
+    if (-not (Test-Path $VsWhere)) {
+        New-Item -ItemType Directory -Path $vsWhereDir -Force | Out-Null
+        Write-Host "Downloading vswhere $vsWhereVersion"
+        $ProgressPreference = 'SilentlyContinue'
+        try {
+            Invoke-WebRequest "https://netcorenativeassets.blob.core.windows.net/resource-packages/external/windows/vswhere/$vsWhereVersion/vswhere.exe" -UseBasicParsing -OutFile $VsWhere
+        } catch {
+            Write-Warning "Failed to download vswhere: $($_.Exception.Message)"
+            Remove-Item $VsWhere -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    if (Test-Path $VsWhere) {
+        return $VsWhere
+    }
+
+    Write-Warning "Cannot find vswhere"
+    return $null
+}
