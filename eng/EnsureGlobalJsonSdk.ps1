@@ -56,10 +56,18 @@ Function Get-Tfm {
         'net10.0-windows'
     )
 
-    $tfm1 = ('netcoreapp' + $SdkVersion.Substring(0,3)).Trim().ToLowerInvariant()
-	$tfm2 = ('net' + $SdkVersion.Substring(0,3)).Trim().ToLowerInvariant()
+    if ($SdkVersion -notmatch '^\s*(\d+)\.(\d+)') {
+        return ""
+    }
+    $majorMinor = "$($Matches[1]).$($Matches[2])"
 
-    return IIf (($WellKnownTFMs -icontains $tfm1) -or ($WellKnownTFMs -icontains $tfm2)) $tfm ""
+    foreach ($tfm in @("netcoreapp$majorMinor", "net$majorMinor-windows")) {
+        if ($WellKnownTFMs -icontains $tfm) {
+            return $tfm
+        }
+    }
+
+    return ""
 }
 
 function Add-EnvPath {

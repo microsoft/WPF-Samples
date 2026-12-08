@@ -178,10 +178,21 @@ Function Get-Tfm {
         'net10.0-windows'
     )
 
-    $tfm1 = ('netcoreapp' + $SdkVersion.Substring(0,3)).Trim().ToLowerInvariant()
-	$tfm2 = ('net' + $SdkVersion.Substring(0,3)).Trim().ToLowerInvariant()
+    if ($SdkVersion -notmatch '^\s*(\d+)\.(\d+)') {
+        return ""
+    }
+    $majorMinor = "$($Matches[1]).$($Matches[2])"
 
-    return IIf (($WellKnownTFMs -icontains $tfm1) -or ($WellKnownTFMs -icontains $tfm2)) $tfm ""
+    $tfm1 = "netcoreapp$majorMinor"
+    $tfm2 = "net$majorMinor-windows"
+
+    foreach ($tfm in @($tfm1, $tfm2)) {
+        if ($WellKnownTFMs -icontains $tfm) {
+            return $tfm
+        }
+    }
+
+    return ""
 }
 
 Function Identify-RID {
@@ -199,35 +210,30 @@ Function Identify-RID {
 }
 
 Function Get-VsWhere {
-    if (-not (Get-PackageProvider -Name 'Chocolatey' -ErrorAction SilentlyContinue)) {
-        Install-PackageProvider Chocolatey -Force -Scope CurrentUser | Out-Null
+    $vsWhereVersion = '3.1.7'
+    $globalJsonPath = Join-Path (Join-Path $Eng '..') 'global.json'
+    if (Test-Path $globalJsonPath) {
+        $vsWhereFromJson = (Get-Content $globalJsonPath -Raw | ConvertFrom-Json).tools.vswhere
+        if ($vsWhereFromJson) {
+            $vsWhereVersion = $vsWhereFromJson
+        }
     }
-
-    if (-not (Get-Package -ProviderName Chocolatey -Name vswhere -ErrorAction SilentlyContinue)) {
-        Install-Package -ProviderName Chocolatey -Name vswhere -Force 
-    }
-
-    $vsWherePath = join-path (join-path "$env:SystemDrive" 'Chocolatey') 'bin'
-    $VsWhere =  (Join-Path $vsWherePath 'vswhere.bat')
+    $vsWhereDir = Join-Path (Join-Path (Join-Path (Join-Path $Eng '..') 'artifacts') 'tools') "vswhere\$vsWhereVersion"
+    $VsWhere = Join-Path $vsWhereDir 'vswhere.exe'
 
     if (-not (Test-Path $VsWhere)) {
-        # Try again
-        Uninstall-Package -ProviderName Chocolatey -Name vswhere -Force -ErrorAction SilentlyContinue
-        Install-Package -ProviderName Chocolatey -Name vswhere -Force
-        if (-not (Test-Path $VsWhere)) {
-            # Let's try something else 
-            $ChocolateyLib = Join-Path (Join-Path "$env:SystemDrive" 'Chocolatey') 'lib'
-            $vsw = Get-ChildItem -Recurse -File -Path $ChocolateyLib -Include 'vswhere.exe' 
-            if ($vsw) {
-                $vsWherePath = $vsw[0].FullName
-            }
+        Ensure-Directory $vsWhereDir
+        Write-Host "Downloading vswhere $vsWhereVersion"
+        $ProgressPreference = 'SilentlyContinue'
+        try {
+            Invoke-WebRequest "https://netcorenativeassets.blob.core.windows.net/resource-packages/external/windows/vswhere/$vsWhereVersion/vswhere.exe" -UseBasicParsing -OutFile $VsWhere
+        } catch {
+            Write-Warning "Failed to download vswhere: $($_.Exception.Message)"
+            Remove-Item $VsWhere -Force -ErrorAction SilentlyContinue
         }
     }
 
     if (Test-Path $VsWhere) {
-        $vsWherePath = (Get-Item $VsWhere).Directory.FullName
-        Add-EnvPath -path $vsWherePath -prepend -emitAzPipelineLogCommand
-
         return $VsWhere
     }
 
@@ -237,7 +243,10 @@ Function Get-VsWhere {
 
 Function Start-VsDevCmd {
     $VsWhere = Get-VsWhere
-    $installationPath = iex "$VsWhere -prerelease -latest -property installationPath"
+    if (-not $VsWhere) {
+        Write-Error "vswhere is required to locate Visual Studio for -UseMsBuild" -ErrorAction Stop
+    }
+    $installationPath = & $VsWhere -prerelease -latest -property installationPath
     if ($installationPath -and (test-path "$installationPath\Common7\Tools\vsdevcmd.bat")) {
         & "${env:COMSPEC}" /s /c "`"$installationPath\Common7\Tools\vsdevcmd.bat`" -no_logo && set" | foreach-object {
             $name, $value = $_ -split '=', 2
@@ -381,6 +390,9 @@ if ($AdditionalNuGetFeeds) {
 }
 
 Try {
+    # Dot-sourced scripts (dotnet-install.ps1 has its own -DryRun) can overwrite $DryRun
+    $IsDryRun = [bool]$DryRun
+
     <# Run in local scope to inherit updates to $env:PATH #>
     . $EnsureGlobalJsonSdk -g $GlobalJson -i $DotNetToolsDirectory -a $env:PROCESSOR_ARCHITECTURE -f $TargetFramework -AdditionalNuGetFeeds $AdditionalNuGetFeeds -SdkVersionOverride $SdkVersionOverride
     if (-not (Test-Path $DotNet)) {
@@ -405,14 +417,14 @@ Try {
 
         $BuildCmd = "$DotNet restore $RestoreArgs $Solution"
         Write-Verbose $BuildCmd
-        if (-not $DryRun) {
+        if (-not $IsDryRun) {
             $BuildCommands += $BuildCmd
             Invoke-Expression $BuildCmd
         }
 
         $BuildCmd = "$DotNet publish $BuildArgs $Solution"
         Write-Verbose $BuildCmd
-        if (-not $DryRun) {
+        if (-not $IsDryRun) {
             $BuildCommands += $BuildCmd        
             Invoke-Expression $BuildCmd
         }
@@ -439,28 +451,28 @@ Try {
         
         $BuildCmd = "msbuild $RestoreArgs $Solution"
         Write-Verbose $BuildCmd
-        if (-not $DryRun) {
+        if (-not $IsDryRun) {
             $BuildCommands += $BuildCmd        
             Invoke-Expression $BuildCmd
         }
 
         $BuildCmd = "msbuild $BuildArgs $Solution"
         Write-Verbose $BuildCmd
-        if (-not $DryRun) {
+        if (-not $IsDryRun) {
             $BuildCommands += $BuildCmd        
             Invoke-Expression $BuildCmd
         }
 
         $BuildCmd = "msbuild $RestoreArgs2 $MsBuildOnlySolution"
         Write-Verbose $BuildCmd
-        if (-not $DryRun) {
+        if (-not $IsDryRun) {
             $BuildCommands += $BuildCmd        
             Invoke-Expression $BuildCmd
         }
 
         $BuildCmd = "msbuild $BuildArgs2 $MsBuildOnlySolution"
         Write-Verbose $BuildCmd
-        if (-not $DryRun) {
+        if (-not $IsDryRun) {
             $BuildCommands += $BuildCmd        
             Invoke-Expression $BuildCmd
         }
