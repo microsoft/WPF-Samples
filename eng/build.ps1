@@ -95,20 +95,12 @@ Function Fixup-Platform{
       [ValidateSet('x86', 'x64', 'amd64', 'AnyCPU', 'Any CPU', 'Win32', 'ARM64', IgnoreCase=$true)]
       $Platform
   )
-
-  if ($Platform -ieq 'amd64') {
-    return 'x64'
+  switch ($Platform) {
+    'amd64'   { 'x64' }
+    'Win32'   { 'x86' }
+    'Any CPU' { 'AnyCPU' }
+    default   { $Platform }
   }
-
-  if ($Platform -ieq 'Win32') {
-    return 'x86'
-  }
-
-  if ($Platform -ieq 'Any CPU') {
-    return 'AnyCPU'
-  }
-
-  return $Platform
 }
 
 Function Get-HostRID {
