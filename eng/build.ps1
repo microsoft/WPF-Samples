@@ -25,8 +25,7 @@
     You can identify this by loking at global.json sdk.version property, or <TargetFramework> property 
     in project files im this repo. 
     
-    Alternative TargetFramework can be supplied to build. Currently, netcoreapp3.1 (default),
-    net6.0-windows, net7.0-windows, net8.0-windows, net9.0-windows and net10.0-windows are supported.
+    Alternative TargetFramework can be supplied to build. Currently, net8.0-windows, net9.0-windows and net10.0-windows are supported.
 .PARAMETER DryRun 
     When this switch is specified, the build is simulated, but the actual build is not run. 
 .PARAMETER UseMsBuild 
@@ -65,7 +64,7 @@ param(
 
   [string] [Alias('f')]
   [Parameter(HelpMessage='TargetFramework to match from global.json/altsdk section for an alternate SDK version')]
-  [ValidateSet('', $null, 'netcoreapp3.1', 'net6.0-windows', 'net7.0-windows', 'net8.0-windows', 'net9.0-windows', 'net10.0-windows', IgnoreCase=$true)]
+  [ValidateSet('', $null, 'net8.0-windows', 'net9.0-windows', 'net10.0-windows', IgnoreCase=$true)]
   $TargetFramework='', 
 
   [switch]
@@ -241,8 +240,7 @@ Function Ensure-Directory {
 
 ###################### Start of main script #########################
 
-# Chocolatey requires min TLS1.2
-# https://chocolatey.org/blog/remove-support-for-old-tls-versions
+# Downloads (vswhere, dotnet-install) require min TLS 1.2 on Windows PowerShell 5.1
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 if ($psISE) {

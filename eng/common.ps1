@@ -11,15 +11,6 @@ Function Get-Tfm {
     )
 
     $WellKnownTFMs = @(
-        'netcoreapp1.0',
-        'netcoreapp1.1',
-        'netcoreapp2.0',
-        'netcoreapp2.1',
-        'netcoreapp2.2',
-        'netcoreapp3.0',
-        'netcoreapp3.1',
-        'net6.0-windows',
-        'net7.0-windows',
         'net8.0-windows',
         'net9.0-windows',
         'net10.0-windows'
@@ -28,12 +19,10 @@ Function Get-Tfm {
     if ($SdkVersion -notmatch '^\s*(\d+)\.(\d+)') {
         return ""
     }
-    $majorMinor = "$($Matches[1]).$($Matches[2])"
 
-    foreach ($tfm in @("netcoreapp$majorMinor", "net$majorMinor-windows")) {
-        if ($WellKnownTFMs -icontains $tfm) {
-            return $tfm
-        }
+    $tfm = "net$($Matches[1]).$($Matches[2])-windows"
+    if ($WellKnownTFMs -icontains $tfm) {
+        return $tfm
     }
 
     return ""

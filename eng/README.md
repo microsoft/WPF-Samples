@@ -41,8 +41,7 @@ PARAMETERS
         You can identify this by loking at global.json sdk.version property, or <TargetFramework> property
         in project files im this repo.
 
-        Alternative TargetFramework can be supplied to build. Currently, netcoreapp3.1 (default),
-        net6.0-windows, net7.0-windows, net8.0-windows, net9.0-windows and net10.0-windows are supported.
+        Alternative TargetFramework can be supplied to build. Currently, net8.0-windows, net9.0-windows and net10.0-windows are supported.
 
     -DryRun [<SwitchParameter>]
         When this switch is specified, the build is simulated, but the actual build is not run.
