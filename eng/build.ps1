@@ -25,13 +25,13 @@
     You can identify this by loking at global.json sdk.version property, or <TargetFramework> property 
     in project files im this repo. 
     
-    Alternative TargetFramework can be supplied to build. Currently, netcoreapp3.1,
-    net6.0-windows, net7.0-windows, net8.0-windows, net9.0-windows, net10.0-windows and net11.0-windows (default) are supported.
+    Alternative TargetFramework can be supplied to build. Currently, netcoreapp3.1 (default),
+    net6.0-windows, net7.0-windows, net8.0-windows, net9.0-windows and net10.0-windows are supported.
 .PARAMETER DryRun 
     When this switch is specified, the build is simulated, but the actual build is not run. 
 .PARAMETER UseMsBuild 
     When this switch is specified, MSBuild is used as the build engine instead of dotnet.exe. 
-    This requires that Visual Studio 2026 (v18.12) be installed and available on the local machine.
+    This requires that VS2022 be installed and avaialble on the local machine. 
     
     Some projects in this repo can be built only using MSBuild. 
 .PARAMETER SdkVersionOverride
@@ -44,9 +44,9 @@
     build.ps1
     Builds the repo 
 .EXAMPLE 
-    build.ps1 -TargetFramework net11.0-windows -UseMsBuild
+    build.ps1 -TargetFramework net10.0-windows -UseMsBuild
     
-    Builds the repo using MSBuild for net11.0-windows TFM
+    Builds the repo using MSBuild for net10.0-windows TFM 
 .EXAMPLE 
     build.ps1 -UseMsBuild -Platform x86 -Configuration Release
     
@@ -65,7 +65,7 @@ param(
 
   [string] [Alias('f')]
   [Parameter(HelpMessage='TargetFramework to match from global.json/altsdk section for an alternate SDK version')]
-  [ValidateSet('', $null, 'netcoreapp3.1', 'net6.0-windows', 'net7.0-windows', 'net8.0-windows', 'net9.0-windows', 'net10.0-windows', 'net11.0-windows', IgnoreCase=$true)]
+  [ValidateSet('', $null, 'netcoreapp3.1', 'net6.0-windows', 'net7.0-windows', 'net8.0-windows', 'net9.0-windows', 'net10.0-windows', IgnoreCase=$true)]
   $TargetFramework='', 
 
   [switch]
@@ -175,23 +175,13 @@ Function Get-Tfm {
         'net7.0-windows',
         'net8.0-windows',
         'net9.0-windows',
-        'net10.0-windows',
-        'net11.0-windows'
+        'net10.0-windows'
     )
 
-    $version = [version]($SdkVersion.Split('-')[0])
-    $tfm1 = "netcoreapp$($version.Major).$($version.Minor)"
-    $tfm2 = "net$($version.Major).$($version.Minor)-windows"
+    $tfm1 = ('netcoreapp' + $SdkVersion.Substring(0,3)).Trim().ToLowerInvariant()
+	$tfm2 = ('net' + $SdkVersion.Substring(0,3)).Trim().ToLowerInvariant()
 
-    if ($WellKnownTFMs -icontains $tfm1) {
-        return $tfm1
-    }
-
-    if ($WellKnownTFMs -icontains $tfm2) {
-        return $tfm2
-    }
-
-    return ""
+    return IIf (($WellKnownTFMs -icontains $tfm1) -or ($WellKnownTFMs -icontains $tfm2)) $tfm ""
 }
 
 Function Identify-RID {

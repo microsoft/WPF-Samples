@@ -88,15 +88,10 @@ stages:
        inputs:
         restoreSolution: '$(solution)'
      
-     - task: VSBuild@1
-       displayName: 'Restore MSBuild-only .NET Core Samples using VSBuild'
+     - task: NuGetCommand@2
+       displayName: 'Restore MSBuild-only .NET Core Samples Using NuGet'
        inputs:
-        vsVersion: latest
-        solution: '$(msbuildonlysolution)'
-        platform: '$(_Platform)'
-        msbuildArchitecture: '$(_ToolPlatform)'
-        configuration: '$(_Configuration)'
-        msbuildArgs: /t:Restore /p:LangVersion=$(LangVersion)
+        restoreSolution: '$(msbuildonlysolution)'
 
      - task: NuGetCommand@2
        displayName: 'Restore WPF Gallery Using NuGet'
