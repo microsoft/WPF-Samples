@@ -155,19 +155,13 @@ Function Get-LogFile {
     param(
         [bool]$UseMsBuild,
         [string]$SolutionFile,
-        [string]$ArtifactsDir, 
-        [string]$action='build'
+        [string]$ArtifactsDir
     )
 
     $prefix = if ($UseMsBuild) { 'msbuild' } else { 'dotnet' } 
-    
     $sln = [System.IO.Path]::GetFileNameWithoutExtension($SolutionFile)
-    $name = $sln + '.' + $prefix
-    if (-not [string]::IsNullOrEmpty($action)) {
-        $name += '_' + $action
-    }
 
-    return Join-Path $ArtifactsDir ($name + '.binlog')
+    return Join-Path $ArtifactsDir ("$sln.${prefix}_build.binlog")
 }
 
 Function Get-BuildArgs {
@@ -178,51 +172,28 @@ Function Get-BuildArgs {
         [Parameter(Mandatory=$true)]
         [string]$Platform,
         [Parameter(Mandatory=$true)]
+        [string]$Configuration,
+        [Parameter(Mandatory=$true)]
         [string]$PublishDir,
         [Parameter(Mandatory=$true)]
         [string]$RuntimeIdentifier,
         [Parameter(Mandatory=$true)]
         [string]$TargetFramework,
-        [switch]$UseMsBuild,
-        [switch]$Restore
+        [switch]$UseMsBuild
     )
-    
-    [string]$escapeparser = '--%'
-    
-    $Verbosity = 'quiet'
-    $NodeReuse = 'false'
-    $LangVersion = 'latest'
 
-    if (-not $Restore) {
-        # The solution's platform is named 'Any CPU' (with a space)
-        $SlnPlatform = if ($Platform -ieq 'AnyCPU') { '"Any CPU"' } else { $Platform }
-        $BuildArgs = "$escapeparser /bl:$LogFile /p:Platform=$SlnPlatform /p:LangVersion=$LangVersion /p:PublishDir=$PublishDir /p:UseCommonOutputDirectory=true /p:TargetFramework=$TargetFramework /p:RuntimeIdentifier=$RuntimeIdentifier /clp:Summary;Verbosity=$Verbosity /nr:$NodeReuse"
-    } else {
-        $BuildArgs = "$escapeparser /bl:$RestoreLogFile /p:TargetFramework=$TargetFramework /p:RuntimeIdentifier=$RuntimeIdentifier /clp:Summary;Verbosity=$Verbosity /nr:$NodeReuse"
-    }
-    
+    # The solution's platform is named 'Any CPU' (with a space)
+    $SlnPlatform = if ($Platform -ieq 'AnyCPU') { '"Any CPU"' } else { $Platform }
+
+    $BuildArgs = "--% /bl:$LogFile /p:Configuration=$Configuration /p:Platform=$SlnPlatform /p:LangVersion=latest /p:PublishDir=$PublishDir /p:UseCommonOutputDirectory=true /p:TargetFramework=$TargetFramework /p:RuntimeIdentifier=$RuntimeIdentifier /clp:Summary;Verbosity=quiet /nr:false"
+
     if ($UseMsBuild) {
-        $BuildArgs += " /m"
-        if ($Restore) {
-            $BuildArgs += " /t:restore"
-        } else {
-            $BuildArgs += " /t:publish"
-        }
+        # msbuild does not restore implicitly in publish; dotnet publish does
+        $BuildArgs += " /m /restore /t:publish"
     }
-    
+
     return $BuildArgs
 }
-
-Function Ensure-Directory {
-    param(
-        [string]$Directory
-    )
-    
-    if (-not (Test-Path $Directory)) {
-        New-Item -ItemType Directory -Path $Directory | Out-Null
-    }
-}
-
 ###################### Start of main script #########################
 
 # Downloads (vswhere, dotnet-install) require min TLS 1.2 on Windows PowerShell 5.1
@@ -237,8 +208,6 @@ if ($psISE) {
 if ($UseMsBuild) {
     Start-VsDevCmd
 }
-
-[string]$escapeparser = '--%'
 
 $Platform = Fixup-Platform $Platform
 $RepoRoot = (Get-Item $Eng).Parent.FullName
@@ -271,9 +240,9 @@ $PublishDir = Join-Path $Artifacts 'publish'
 $ArtifactsTemp = Join-Path $Artifacts 'Temp' 
 $RuntimeIdentifier = Identify-RID $Platform
 
-Ensure-Directory $Artifacts
-Ensure-Directory $ArtifactsTemp
-Ensure-Directory $PublishDir
+New-Item -ItemType Directory -Path $Artifacts -Force | Out-Null
+New-Item -ItemType Directory -Path $ArtifactsTemp -Force | Out-Null
+New-Item -ItemType Directory -Path $PublishDir -Force | Out-Null
 
 <# Save Global.json file #>
 Copy-Item $GlobalJson -Destination (join-path $ArtifactsTemp 'global.json') -Force
@@ -298,87 +267,27 @@ Try {
 
     $LogFiles = @()
     $BuildCommands = @()
-    
-    if (-not $UseMsBuild) {
-        $LogFile = Get-LogFile -UseMsBuild $false -SolutionFile $Solution -ArtifactsDir $Artifacts
-        $RestoreLogFile = Get-LogFile -UseMsBuild $false -SolutionFile $Solution -ArtifactsDir $Artifacts -action 'restore' 
 
-        $LogFiles += $RestoreLogFile
+    $Tool = if ($UseMsBuild) { 'msbuild' } else { "$DotNet publish" }
+    $Solutions = if ($UseMsBuild) { @($Solution, $MsBuildOnlySolution) } else { @($Solution) }
+
+    foreach ($Sln in $Solutions) {
+        $LogFile = Get-LogFile -UseMsBuild $UseMsBuild -SolutionFile $Sln -ArtifactsDir $Artifacts
         $LogFiles += $LogFile
 
-        $BuildArgs = Get-BuildArgs -LogFile $LogFile -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -TargetFramework $TargetFramework
-        $RestoreArgs = Get-BuildArgs -LogFile $RestoreLogFile -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -Restore -TargetFramework $TargetFramework
-
-        $BuildCmd = "$DotNet restore $RestoreArgs $Solution"
+        $BuildArgs = Get-BuildArgs -LogFile $LogFile -Platform $Platform -Configuration $Configuration -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -TargetFramework $TargetFramework -UseMsBuild:$UseMsBuild
+        $BuildCmd = "$Tool $BuildArgs $Sln"
         Write-Verbose $BuildCmd
+        $BuildCommands += $BuildCmd
         if (-not $IsDryRun) {
-            $BuildCommands += $BuildCmd
-            Invoke-Expression $BuildCmd
-        }
-
-        $BuildCmd = "$DotNet publish $BuildArgs $Solution"
-        Write-Verbose $BuildCmd
-        if (-not $IsDryRun) {
-            $BuildCommands += $BuildCmd        
             Invoke-Expression $BuildCmd
         }
     }
-
-    
-    if ($UseMsBuild) {       
-        $LogFile = Get-LogFile -UseMsBuild $true -SolutionFile $Solution -ArtifactsDir $Artifacts
-        $RestoreLogFile = Get-LogFile -UseMsBuild $true -SolutionFile $Solution -ArtifactsDir $Artifacts -action 'restore' 
-               
-        $BuildArgs = Get-BuildArgs -LogFile $LogFile -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -UseMsBuild -TargetFramework $TargetFramework
-        $RestoreArgs = Get-BuildArgs -LogFile $RestoreLogFile -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -UseMsBuild -Restore -TargetFramework $TargetFramework
-
-        $LogFile2 = Get-LogFile -UseMsBuild $true -SolutionFile $MsBuildOnlySolution -ArtifactsDir $Artifacts
-        $RestoreLogFile2 = Get-LogFile -UseMsBuild $true -SolutionFile $MsBuildOnlySolution -ArtifactsDir $Artifacts -action 'restore' 
-        
-        $BuildArgs2 = Get-BuildArgs -LogFile $LogFile2 -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -UseMsBuild -TargetFramework $TargetFramework
-        $RestoreArgs2 = Get-BuildArgs -LogFile $RestoreLogFile2 -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -UseMsBuild -Restore -TargetFramework $TargetFramework
-
-        $LogFiles += $RestoreLogFile
-        $LogFiles += $LogFile
-        $LogFiles += $RestoreLogFile2
-        $LogFiles += $LogFile2
-        
-        $BuildCmd = "msbuild $RestoreArgs $Solution"
-        Write-Verbose $BuildCmd
-        if (-not $IsDryRun) {
-            $BuildCommands += $BuildCmd        
-            Invoke-Expression $BuildCmd
-        }
-
-        $BuildCmd = "msbuild $BuildArgs $Solution"
-        Write-Verbose $BuildCmd
-        if (-not $IsDryRun) {
-            $BuildCommands += $BuildCmd        
-            Invoke-Expression $BuildCmd
-        }
-
-        $BuildCmd = "msbuild $RestoreArgs2 $MsBuildOnlySolution"
-        Write-Verbose $BuildCmd
-        if (-not $IsDryRun) {
-            $BuildCommands += $BuildCmd        
-            Invoke-Expression $BuildCmd
-        }
-
-        $BuildCmd = "msbuild $BuildArgs2 $MsBuildOnlySolution"
-        Write-Verbose $BuildCmd
-        if (-not $IsDryRun) {
-            $BuildCommands += $BuildCmd        
-            Invoke-Expression $BuildCmd
-        }
-    }
-   
-
-
     Write-Host "Build Commands:"
     $BuildCommands.ForEach({
         Write-Host ("`t" + $_)
     })
-    Write-Host "\n"
+    Write-Host ""
     
     Write-Host "Build Logs:"
     $LogFiles.ForEach({
