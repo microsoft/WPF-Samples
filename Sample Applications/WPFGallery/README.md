@@ -25,7 +25,7 @@ Additionally, if developer wants to use the locally built WPF binaries, the foll
 - If the WPF build fails, install the components mentioned in [wpf.vsconfig](https://github.com/dotnet/wpf/blob/main/Documentation/wpf.vsconfig).
 - Update the `WpfRepoRoot` with it's path in `WPFGallery.csproj` file.
 
-If the developer does not want to have the `Mica` backdrop effect in their applciation, they can do so by disabling it via the `RuntimeHostConfigurationOption`. This can be done by adding the following code to the `WPFGallery.csproj`.
+If the developer does not want to have the `Mica` backdrop effect in their application, they can do so by disabling it via the `RuntimeHostConfigurationOption`. This can be done by adding the following code to the `WPFGallery.csproj`.
 ```xml
 <ItemGroup>
     <RuntimeHostConfigurationOption Include="Switch.System.Windows.Appearance.DisableFluentThemeWindowBackdrop" Value="true" />

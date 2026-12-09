@@ -46,7 +46,7 @@ WPF on .NET has been open-sourced, and is now available on [Github](https://gith
 
 To use the samples with Git, clone the WPF-Samples repository with 'git clone https://github.com/microsoft/WPF-Samples'
 
-After cloning the WPF-Samples respository, there will be two solution files in the root directory: WPF-Samples.sln and WPF-Samples.msbuild.sln 
+After cloning the WPF-Samples repository, there will be two solution files in the root directory: WPF-Samples.sln and WPF-Samples.msbuild.sln 
 
 * To build the samples, open one of the solution files in Visual Studio 2022 and build the solution.
 * Alternatively, navigate to the directory of a sample and build with 'dotnet build' or 'msbuild' specifying the target project file. 
