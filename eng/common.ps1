@@ -13,7 +13,8 @@ Function Get-Tfm {
     $WellKnownTFMs = @(
         'net8.0-windows',
         'net9.0-windows',
-        'net10.0-windows'
+        'net10.0-windows',
+        'net11.0-windows'
     )
 
     if ($SdkVersion -notmatch '^\s*(\d+)\.(\d+)') {
