@@ -31,10 +31,11 @@ To build these samples, use Visual Studio 2026 with .NET 11 support and the .NET
 
 ### For older .NET versions - release/x.x branches
 
-These samples require Visual Studio 2022(v17.7) to build, test, and deploy. Depending on the version of the applications you may need different SDKs.
+Use a Visual Studio version and .NET SDK that support the target framework of the samples you are building.
 
    [Get a free copy of Visual Studio 2022 Community Edition](https://visualstudio.microsoft.com/vs/older-downloads/)
 
+   [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) <br>
    [.NET 9 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/9.0) <br>
    [.NET 8 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
 
