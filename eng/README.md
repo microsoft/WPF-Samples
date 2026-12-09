@@ -9,7 +9,7 @@ SYNOPSIS
 
 
 SYNTAX
-    build.ps1 [-Architecture <String>] [-Configuration <String>] [-TargetFramework <String>] [-DryRun] [-UseMsBuild] [<CommonParameters>]
+    build.ps1 [-Architecture <String>] [-Configuration <String>] [-TargetFramework <String>] [-Project <String>] [-Publish] [-Clean] [-DryRun] [-UseMsBuild] [<CommonParameters>]
 
 
 DESCRIPTION
@@ -37,11 +37,20 @@ PARAMETERS
     -TargetFramework <String>
         The TargetFramework to build for.
 
-        This will always default to the most recent released version of .NET Core that supports WPF.
-        You can identify this by loking at global.json sdk.version property, or <TargetFramework> property
-        in project files im this repo.
+        By default each project builds for its own <TargetFramework> and artifacts go to artifacts\<Configuration>\<Platform>.
+        When supplied, the framework is forced and artifacts go to artifacts\<Configuration>\<TargetFramework>\<Platform>.
 
         Alternative TargetFramework can be supplied to build. Currently, net8.0-windows, net9.0-windows and net10.0-windows are supported.
+
+    -Project <String>
+        Path (relative or absolute) to a single .sln, .slnx, .csproj, .vbproj or .fsproj file to build instead of WPFSamples.sln.
+
+    -Publish [<SwitchParameter>]
+        Publish the output to artifacts\...\publish. By default only a build is done.
+
+    -Clean [<SwitchParameter>]
+        Delete the build outputs and exit without building. Removes everything under artifacts\ except
+        artifacts\tools, and every bin and obj folder in the repo. The .dotnet SDK folder is left alone.
 
     -DryRun [<SwitchParameter>]
         When this switch is specified, the build is simulated, but the actual build is not run.
@@ -70,4 +79,11 @@ PARAMETERS
     PS C:\>build.ps1 -UseMsBuild -Platform x86 -Configuration Release
 
     Builds the repo using MSBuild for x86 platform & Release configuration
+
+ROOT WRAPPER
+    build.cmd in the repo root calls eng\build.ps1. Arguments are passed as is; any that the script does not
+    recognize, such as /p:Name=Value, are forwarded to the dotnet or MSBuild command.
+
+    PS C:\>.\build.cmd -Configuration Release -Publish /p:Version=1.2.3
+
 ```

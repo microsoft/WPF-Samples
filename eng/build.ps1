@@ -23,11 +23,21 @@
 .PARAMETER TargetFramework
     The TargetFramework to build for. 
     
-    This will always default to the most recent released version of .NET Core that supports WPF. 
-    You can identify this by loking at global.json sdk.version property, or <TargetFramework> property 
-    in project files im this repo. 
+    When not specified (and no -SdkVersionOverride is given), TargetFramework is not overridden and each
+    project builds for its own <TargetFramework>. Artifacts then go to artifacts\<Configuration>\<Platform>. 
     
-    Alternative TargetFramework can be supplied to build. Currently, net8.0-windows, net9.0-windows and net10.0-windows are supported.
+    When specified, it is applied to every project and artifacts go to
+    artifacts\<Configuration>\<TargetFramework>\<Platform>. Currently, net8.0-windows, net9.0-windows and net10.0-windows are supported.
+.PARAMETER Project
+    A solution (.sln/.slnx) or project (.csproj/.vbproj/.fsproj) file to build. Relative paths are
+    resolved from the current directory. When not specified, WPFSamples.sln is built (plus
+    WPFSamples.msbuild.sln with -UseMsBuild). 
+.PARAMETER Publish
+    Publish the output to artifacts\...\publish. By default only a build is done. 
+.PARAMETER Clean
+    Delete the build outputs and exit without building. Removes everything under artifacts\ except
+    artifacts\tools (downloaded build tools), and every bin and obj folder in the repo. The .dotnet SDK
+    folder is left alone. With -DryRun, only lists what would be deleted. 
 .PARAMETER DryRun 
     When this switch is specified, the build is simulated, but the actual build is not run. 
 .PARAMETER UseMsBuild 
@@ -35,6 +45,8 @@
     This requires that VS2022 be installed and avaialble on the local machine. 
     
     Some projects in this repo can be built only using MSBuild. 
+.PARAMETER ExtraArguments
+    Any other arguments, such as /p:Name=Value, are passed unchanged to the dotnet or MSBuild command.
 .PARAMETER SdkVersionOverride
     Supply an SDK version to override global.json to use for building the samples
 .PARAMETER AdditionalNuGetFeeds
@@ -44,6 +56,10 @@
 .EXAMPLE
     build.ps1
     Builds the repo 
+.EXAMPLE
+    build.ps1 -Project "Getting Started\WalkthroughFirstWPFApp\vb\ExpenseItIntro2.vbproj" -Publish
+    
+    Builds and publishes a single project
 .EXAMPLE 
     build.ps1 -TargetFramework net10.0-windows -UseMsBuild
     
@@ -69,6 +85,18 @@ param(
   [ValidateSet('', $null, 'net8.0-windows', 'net9.0-windows', 'net10.0-windows', IgnoreCase=$true)]
   $TargetFramework='', 
 
+  [Parameter(Mandatory=$false, HelpMessage='A solution or project file to build instead of the default solution(s)')]
+  [string]
+  $Project = $null,
+
+  [switch]
+  [Parameter(HelpMessage='Publish the output to the artifacts folder')]
+  $Publish,
+
+  [switch]
+  [Parameter(HelpMessage='Delete build outputs (artifacts except tools, bin, obj) and exit')]
+  $Clean,
+
   [switch]
   [Parameter(HelpMessage='Do not actually build - DryRun mode')]
   $DryRun,
@@ -83,7 +111,11 @@ param(
 
   [string[]]
   [Parameter(HelpMessage='Additional NuGet Feeds for Overridden SDK Version')]
-  $AdditionalNuGetFeeds = $null
+  $AdditionalNuGetFeeds = $null,
+
+  [Parameter(ValueFromRemainingArguments=$true, HelpMessage='Any other arguments, e.g. /p:Name=Value, are passed to the build command as is')]
+  [string[]]
+  $ExtraArguments
 )
 
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -126,34 +158,18 @@ Function Identify-RID {
    }
 }
 
-Function Start-VsDevCmd {
-    $VsWhere = Get-VsWhere
-    if (-not $VsWhere) {
-        Write-Error "vswhere is required to locate Visual Studio for -UseMsBuild" -ErrorAction Stop
-    }
-    $installationPath = & $VsWhere -prerelease -latest -property installationPath
-    if ($installationPath -and (test-path "$installationPath\Common7\Tools\vsdevcmd.bat")) {
-        & "${env:COMSPEC}" /s /c "`"$installationPath\Common7\Tools\vsdevcmd.bat`" -no_logo && set" | foreach-object {
-            $name, $value = $_ -split '=', 2
-            Write-Verbose "Setting env:$name=$value"
-            if ($name -and $value) {
-                set-content env:\"$name" "$value"
-            }
-        }
-    }
-}
-
 Function Get-LogFile {
     param(
         [bool]$UseMsBuild,
         [string]$SolutionFile,
-        [string]$ArtifactsDir
+        [string]$ArtifactsDir,
+        [string]$Action = 'build'
     )
 
     $prefix = if ($UseMsBuild) { 'msbuild' } else { 'dotnet' } 
     $sln = [System.IO.Path]::GetFileNameWithoutExtension($SolutionFile)
 
-    return Join-Path $ArtifactsDir ("$sln.${prefix}_build.binlog")
+    return Join-Path $ArtifactsDir ("$sln.${prefix}_$Action.binlog")
 }
 
 Function Get-BuildArgs {
@@ -169,19 +185,34 @@ Function Get-BuildArgs {
         [string]$PublishDir,
         [Parameter(Mandatory=$true)]
         [string]$RuntimeIdentifier,
-        [Parameter(Mandatory=$true)]
         [string]$TargetFramework,
+        [Parameter(Mandatory=$true)]
+        [string]$Action,
+        [string[]]$ExtraArguments,
+        [switch]$IsSolution,
         [switch]$UseMsBuild
     )
 
-    # The solution's platform is named 'Any CPU' (with a space)
-    $SlnPlatform = if ($Platform -ieq 'AnyCPU') { '"Any CPU"' } else { $Platform }
+    # Solutions name the platform 'Any CPU' (with a space); projects use 'AnyCPU'
+    $BuildPlatform = if ($IsSolution -and $Platform -ieq 'AnyCPU') { '"Any CPU"' } else { $Platform }
 
-    $BuildArgs = "--% /bl:$LogFile /p:Configuration=$Configuration /p:Platform=$SlnPlatform /p:LangVersion=latest /p:PublishDir=$PublishDir /p:UseCommonOutputDirectory=true /p:TargetFramework=$TargetFramework /p:RuntimeIdentifier=$RuntimeIdentifier /clp:Summary;Verbosity=quiet /nr:false"
+    # Only override TargetFramework when asked; otherwise each project uses its own
+    $TfmArg = if ($TargetFramework) { " /p:TargetFramework=$TargetFramework" } else { '' }
+
+    # the SDK rejects a RuntimeIdentifier on a solution-level build
+    $RidArg = if ($IsSolution -and $Action -eq 'build') { '' } else { " /p:RuntimeIdentifier=$RuntimeIdentifier" }
+
+    # Pass through anything unrecognized (e.g. /p:Name=Value), quoting values that contain spaces
+    $ExtraArg = ''
+    foreach ($Extra in $ExtraArguments) {
+        $ExtraArg += if ($Extra -match '\s' -and $Extra -notmatch '^"') { " ""$Extra""" } else { " $Extra" }
+    }
+
+    $BuildArgs = "--% /bl:$LogFile /p:Configuration=$Configuration /p:Platform=$BuildPlatform /p:LangVersion=latest /p:PublishDir=$PublishDir /p:UseCommonOutputDirectory=true$TfmArg$RidArg /clp:Summary;Verbosity=quiet /nr:false$ExtraArg"
 
     if ($UseMsBuild) {
-        # msbuild does not restore implicitly in publish; dotnet publish does
-        $BuildArgs += " /m /restore /t:publish"
+        # msbuild needs an explicit restore; the dotnet verbs restore implicitly
+        $BuildArgs += " /m /restore /t:$Action"
     }
 
     return $BuildArgs
@@ -197,12 +228,44 @@ if ($psISE) {
     $Eng =  (Get-Item $PSScriptRoot).FullName
 }
 
+$Platform = Fixup-Platform $Platform
+$RepoRoot = (Get-Item $Eng).Parent.FullName
+
+if ($Clean) {
+    $IsDryRun = [bool]$DryRun
+    $ArtifactsRoot = Join-Path $RepoRoot 'artifacts'
+    $Doomed = @()
+    if (Test-Path $ArtifactsRoot) {
+        $Doomed += Get-ChildItem $ArtifactsRoot -Force | Where-Object { $_.Name -ne 'tools' }
+    }
+    # Skip artifacts, the SDK and git internals; nothing tracked lives in bin/obj
+    foreach ($Dir in Get-ChildItem $RepoRoot -Directory -Force | Where-Object { $_.Name -notin 'artifacts', '.dotnet', '.git' }) {
+        $Doomed += Get-ChildItem $Dir.FullName -Directory -Recurse -Force -Include bin, obj
+    }
+    foreach ($Item in $Doomed) {
+        # a nested obj may already be gone with its parent
+        if (Test-Path -LiteralPath $Item.FullName) {
+            if ($IsDryRun) { Write-Host "Would delete $($Item.FullName)" } else { Remove-Item -LiteralPath $Item.FullName -Recurse -Force }
+        }
+    }
+    Write-Host "Clean complete: $($Doomed.Count) item(s) $(if ($IsDryRun) { 'would be ' })deleted."
+    exit 0
+}
+
 if ($UseMsBuild) {
     Start-VsDevCmd
 }
-
-$Platform = Fixup-Platform $Platform
-$RepoRoot = (Get-Item $Eng).Parent.FullName
+# Resolve relative to the caller's directory, before the script changes location
+$ProjectPath = $null
+if ($Project) {
+    if (-not (Test-Path -LiteralPath $Project -PathType Leaf)) {
+        Write-Error "Project file not found: $Project" -ErrorAction Stop
+    }
+    $ProjectPath = (Resolve-Path -LiteralPath $Project).ProviderPath
+    if ([IO.Path]::GetExtension($ProjectPath) -notin '.sln', '.slnx', '.csproj', '.vbproj', '.fsproj') {
+        Write-Error "-Project must be a .sln, .slnx, .csproj, .vbproj or .fsproj file: $Project" -ErrorAction Stop
+    }
+}
 $GlobalJson = Join-Path $RepoRoot 'global.json' 
 $NuGetConfig = Join-Path $RepoRoot 'NuGet.config'
 $DotNetToolsDirectory = Join-Path $RepoRoot '.dotnet' 
@@ -212,12 +275,14 @@ $MsBuildOnlySolution = Join-Path $RepoRoot 'WPFSamples.msbuild.sln'
 
 $EnsureGlobalJsonSdk = Join-Path $Eng 'EnsureGlobalJsonSdk.ps1'
 
+$OverrideTargetFramework = $null
 if ([string]::IsNullOrEmpty($TargetFramework)) {
     if (-not $SdkVersionOverride) {
         $json = (Get-Content $GlobalJson | ConvertFrom-Json)
         $TargetFramework = Get-Tfm $json.sdk.version
     } else {
         $TargetFramework = Get-Tfm $SdkVersionOverride
+        $OverrideTargetFramework = $TargetFramework
     }
 
     if (-not $TargetFramework) {
@@ -225,9 +290,15 @@ if ([string]::IsNullOrEmpty($TargetFramework)) {
     }
 
     Write-Verbose "TargetFramework identified: $TargetFramework"
+} else {
+    $OverrideTargetFramework = $TargetFramework
 }
 
-$Artifacts = Join-path (Join-path (Join-Path (Join-Path $RepoRoot 'artifacts') $Configuration) $TargetFramework) $Platform
+$ArtifactsBase = Join-Path (Join-Path $RepoRoot 'artifacts') $Configuration
+if ($OverrideTargetFramework) {
+    $ArtifactsBase = Join-Path $ArtifactsBase $OverrideTargetFramework
+}
+$Artifacts = Join-Path $ArtifactsBase $Platform
 $PublishDir = Join-Path $Artifacts 'publish'
 $ArtifactsTemp = Join-Path $Artifacts 'Temp' 
 $RuntimeIdentifier = Identify-RID $Platform
@@ -260,15 +331,19 @@ Try {
     $LogFiles = @()
     $BuildCommands = @()
 
-    $Tool = if ($UseMsBuild) { 'msbuild' } else { "$DotNet publish" }
-    $Solutions = if ($UseMsBuild) { @($Solution, $MsBuildOnlySolution) } else { @($Solution) }
+    $Action = if ($Publish) { 'publish' } else { 'build' }
 
-    foreach ($Sln in $Solutions) {
-        $LogFile = Get-LogFile -UseMsBuild $UseMsBuild -SolutionFile $Sln -ArtifactsDir $Artifacts
+    $Targets = if ($Project) { @($ProjectPath) } elseif ($UseMsBuild) { @($Solution, $MsBuildOnlySolution) } else { @($Solution) }
+
+    foreach ($Target in $Targets) {
+        $IsSolution = [IO.Path]::GetExtension($Target) -in '.sln', '.slnx'
+
+        $LogFile = Get-LogFile -UseMsBuild $UseMsBuild -SolutionFile $Target -ArtifactsDir $Artifacts -Action $Action
         $LogFiles += $LogFile
 
-        $BuildArgs = Get-BuildArgs -LogFile $LogFile -Platform $Platform -Configuration $Configuration -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -TargetFramework $TargetFramework -UseMsBuild:$UseMsBuild
-        $BuildCmd = "$Tool $BuildArgs $Sln"
+        $BuildArgs = Get-BuildArgs -LogFile $LogFile -Platform $Platform -Configuration $Configuration -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -TargetFramework $OverrideTargetFramework -Action $Action -ExtraArguments $ExtraArguments -IsSolution:$IsSolution -UseMsBuild:$UseMsBuild
+        $Tool = if ($UseMsBuild) { 'msbuild' } else { "$DotNet $Action" }
+        $BuildCmd = "$Tool $BuildArgs `"$Target`""
         Write-Verbose $BuildCmd
         $BuildCommands += $BuildCmd
         if (-not $IsDryRun) {
