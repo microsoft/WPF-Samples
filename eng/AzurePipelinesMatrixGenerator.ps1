@@ -7,7 +7,7 @@ Function IIf($If, $Then, $Else) {
 
 $config = @('Debug', 'Release')
 $platform = @('Any CPU', 'x86', 'x64')
-$tfm = @('net8.0-windows','net9.0-windows', 'net10.0-windows')
+$tfm = @('net8.0-windows','net9.0-windows', 'net10.0-windows', 'net11.0-windows')
 
 $entries = @{}
 

@@ -109,3 +109,20 @@ Function Get-VsWhere {
     Write-Warning "Cannot find vswhere"
     return $null
 }
+
+Function Start-VsDevCmd {
+    $VsWhere = Get-VsWhere
+    if (-not $VsWhere) {
+        Write-Error "vswhere is required to locate Visual Studio for -UseMsBuild" -ErrorAction Stop
+    }
+    $installationPath = & $VsWhere -prerelease -latest -property installationPath
+    if ($installationPath -and (test-path "$installationPath\Common7\Tools\vsdevcmd.bat")) {
+        & "${env:COMSPEC}" /s /c "`"$installationPath\Common7\Tools\vsdevcmd.bat`" -no_logo && set" | foreach-object {
+            $name, $value = $_ -split '=', 2
+            Write-Verbose "Setting env:$name=$value"
+            if ($name -and $value) {
+                set-content env:\"$name" "$value"
+            }
+        }
+    }
+}
