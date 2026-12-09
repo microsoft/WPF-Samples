@@ -40,7 +40,7 @@ PARAMETERS
         By default each project builds for its own <TargetFramework> and artifacts go to artifacts\<Configuration>\<Platform>.
         When supplied, the framework is forced and artifacts go to artifacts\<Configuration>\<TargetFramework>\<Platform>.
 
-        Alternative TargetFramework can be supplied to build. Currently, net8.0-windows, net9.0-windows and net10.0-windows are supported.
+        Alternative TargetFramework can be supplied to build. Currently, net8.0-windows, net9.0-windows, net10.0-windows and net11.0-windows are supported.
 
     -Project <String>
         Path (relative or absolute) to a single .sln, .slnx, .csproj, .vbproj or .fsproj file to build instead of WPFSamples.sln.

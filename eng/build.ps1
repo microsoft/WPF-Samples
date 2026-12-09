@@ -27,7 +27,7 @@
     project builds for its own <TargetFramework>. Artifacts then go to artifacts\<Configuration>\<Platform>. 
     
     When specified, it is applied to every project and artifacts go to
-    artifacts\<Configuration>\<TargetFramework>\<Platform>. Currently, net8.0-windows, net9.0-windows and net10.0-windows are supported.
+    artifacts\<Configuration>\<TargetFramework>\<Platform>. Currently, net8.0-windows, net9.0-windows, net10.0-windows and net11.0-windows are supported.
 .PARAMETER Project
     A solution (.sln/.slnx) or project (.csproj/.vbproj/.fsproj) file to build. Relative paths are
     resolved from the current directory. When not specified, WPFSamples.sln is built (plus
@@ -82,7 +82,7 @@ param(
 
   [string] [Alias('f')]
   [Parameter(HelpMessage='TargetFramework to match from global.json/altsdk section for an alternate SDK version')]
-  [ValidateSet('', $null, 'net8.0-windows', 'net9.0-windows', 'net10.0-windows', IgnoreCase=$true)]
+  [ValidateSet('', $null, 'net8.0-windows', 'net9.0-windows', 'net10.0-windows', 'net11.0-windows', IgnoreCase=$true)]
   $TargetFramework='', 
 
   [Parameter(Mandatory=$false, HelpMessage='A solution or project file to build instead of the default solution(s)')]
