@@ -18,7 +18,8 @@ param(
 
   [string] [Alias('f')]
   [Parameter(HelpMessage='TargetFramework to match from global.json/altsdk section for an alternate SDK version')]
-  [ValidateSet('', $null, 'netcoreapp3.1', 'net6.0-windows', 'net7.0-windows', 'net8.0-windows','net9.0-windows', 'net10.0-windows', 'net11.0-windows', IgnoreCase=$true)]
+
+  [ValidateSet('', $null, 'net8.0-windows','net9.0-windows', 'net10.0-windows', 'net11.0-windows', IgnoreCase=$true)]
   $TargetFramework='',
 
   [string]
@@ -30,86 +31,7 @@ param(
   $AdditionalNuGetFeeds = $null
 )
 
-Function IIf($If, $Then, $Else) {
-    If ($If -IsNot "Boolean") {$_ = $If}
-    If ($If) {If ($Then -is "ScriptBlock") {&$Then} Else {$Then}}
-    Else {If ($Else -is "ScriptBlock") {&$Else} Else {$Else}}
-}
-
-Function Get-Tfm {
-    param(
-        [string]$SdkVersion
-    )
-
-    $WellKnownTFMs = @(
-        'netcoreapp1.0',
-        'netcoreapp1.1',
-        'netcoreapp2.0',
-        'netcoreapp2.1',
-        'netcoreapp2.2',
-        'netcoreapp3.0',
-        'netcoreapp3.1',
-        'net6.0-windows',
-        'net7.0-windows',
-        'net8.0-windows',
-        'net9.0-windows',
-        'net10.0-windows',
-        'net11.0-windows'
-    )
-
-    $tfm1 = ('netcoreapp' + $SdkVersion.Substring(0,3)).Trim().ToLowerInvariant()
-	$tfm2 = ('net' + $SdkVersion.Substring(0,3)).Trim().ToLowerInvariant()
-
-    return IIf (($WellKnownTFMs -icontains $tfm1) -or ($WellKnownTFMs -icontains $tfm2)) $tfm ""
-}
-
-function Add-EnvPath {
-    param(
-        [string]$path, 
-        [switch]$prepend = $false,
-        [switch]$emitAzPipelineLogCommand = $false 
-    )
-
-    
-    [string]$envPath = $env:Path.ToLowerInvariant()
-    if (-not $path.EndsWith('\')) {
-        $path += '\'
-    }
-
-    <# 
-        Remove any previous instance of $path from 
-        $env:Path 
-
-        Try from longest to shortest possible combination
-    #>
-    if ($envPath.Contains("$path;")) {                                <# path\to\dir\; #>
-        $envPath = $envPath.Replace("$path;", '')
-    } elseif ($envPath.Contains($path)) {                             <# path\to\dir\  #>
-        $envPath = $envPath.Replace($path, '')
-    } elseif ($path.Contains($path.TrimEnd('\') + ";")) {             <# path\to\dir;  #>
-        $envPath = $envPath.Replace($path.TrimEnd('\') + ";", '')
-    } elseif ($path.Contains($path.TrimEnd('\'))) {                   <# path\to\dir   #>
-        $envPath = $envPath.Replace($path.TrimEnd('\'), '')
-    }
-
-    if ($prepend) {
-        $envPath = "$path;" + $envPath
-    } else {
-        $envPath += ";$path"
-    }
-
-    $env:Path = $envPath
-
-    if ($emitAzPipelineLogCommand) {
-        if ($prepend) {
-            Write-Host "##vso[task.prependpath]$path"
-        } else {
-            Write-Host "##vso[task.setvariable variable=PATH]$envPath"
-        }
-    }
-
-    Write-Verbose "Added $path to PATH variable"
-}
+. (Join-Path $PSScriptRoot 'common.ps1')
 
 ################### Main Script #####################
 

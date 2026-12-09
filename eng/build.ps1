@@ -12,7 +12,9 @@
     OS. 
     
     amd64 is equivalent to x64 
-    AnyCPU and 'Any CPU' and Win32 are equivalent to x86 
+    Win32 is equivalent to x86 
+    'Any CPU' is equivalent to AnyCPU 
+    AnyCPU builds without an explicit PlatformTarget, and publishes for the RuntimeIdentifier of the current OS. 
 .PARAMETER Configuration 
     The build configuration
     
@@ -25,8 +27,7 @@
     You can identify this by loking at global.json sdk.version property, or <TargetFramework> property 
     in project files im this repo. 
     
-    Alternative TargetFramework can be supplied to build. Currently, netcoreapp3.1 (default),
-    net6.0-windows, net7.0-windows, net8.0-windows, net9.0-windows and net10.0-windows are supported.
+    Alternative TargetFramework can be supplied to build. Currently, net8.0-windows, net9.0-windows and net10.0-windows are supported.
 .PARAMETER DryRun 
     When this switch is specified, the build is simulated, but the actual build is not run. 
 .PARAMETER UseMsBuild 
@@ -65,7 +66,7 @@ param(
 
   [string] [Alias('f')]
   [Parameter(HelpMessage='TargetFramework to match from global.json/altsdk section for an alternate SDK version')]
-  [ValidateSet('', $null, 'netcoreapp3.1', 'net6.0-windows', 'net7.0-windows', 'net8.0-windows', 'net9.0-windows', 'net10.0-windows', IgnoreCase=$true)]
+  [ValidateSet('', $null, 'net8.0-windows', 'net9.0-windows', 'net10.0-windows', IgnoreCase=$true)]
   $TargetFramework='', 
 
   [switch]
@@ -85,59 +86,7 @@ param(
   $AdditionalNuGetFeeds = $null
 )
 
-Function IIf($If, $Then, $Else) {
-    If ($If -IsNot "Boolean") {$_ = $If}
-    If ($If) {If ($Then -is "ScriptBlock") {&$Then} Else {$Then}}
-    Else {If ($Else -is "ScriptBlock") {&$Else} Else {$Else}}
-}
-
-function Add-EnvPath {
-    param(
-        [string]$path, 
-        [switch]$prepend = $false,
-        [switch]$emitAzPipelineLogCommand = $false 
-    )
-
-    
-    [string]$envPath = $env:Path.ToLowerInvariant()
-    if (-not $path.EndsWith('\')) {
-        $path += '\'
-    }
-
-    <# 
-        Remove any previous instance of $path from 
-        $env:Path 
-
-        Try from longest to shortest possible combination
-    #>
-    if ($envPath.Contains("$path;")) {                                <# path\to\dir\; #>
-        $envPath = $envPath.Replace("$path;", '')
-    } elseif ($envPath.Contains($path)) {                             <# path\to\dir\  #>
-        $envPath = $envPath.Replace($path, '')
-    } elseif ($path.Contains($path.TrimEnd('\') + ";")) {             <# path\to\dir;  #>
-        $envPath = $envPath.Replace($path.TrimEnd('\') + ";", '')
-    } elseif ($path.Contains($path.TrimEnd('\'))) {                   <# path\to\dir   #>
-        $envPath = $envPath.Replace($path.TrimEnd('\'), '')
-    }
-
-    if ($prepend) {
-        $envPath = "$path;" + $envPath
-    } else {
-        $envPath += ";$path"
-    }
-
-    $env:Path = $envPath
-
-    if ($emitAzPipelineLogCommand) {
-        if ($prepend) {
-            Write-Host "##vso[task.prependpath]$path"
-        } else {
-            Write-Host "##vso[task.setvariable variable=PATH]$envPath"
-        }
-    }
-
-    Write-Verbose "Added $path to PATH variable"
-}
+. (Join-Path $PSScriptRoot 'common.ps1')
 
 Function Fixup-Platform{
   param(
@@ -146,98 +95,43 @@ Function Fixup-Platform{
       [ValidateSet('x86', 'x64', 'amd64', 'AnyCPU', 'Any CPU', 'Win32', 'ARM64', IgnoreCase=$true)]
       $Platform
   )
-
-  if ($Platform -ieq 'amd64') {
-    return 'x64'
+  switch ($Platform) {
+    'amd64'   { 'x64' }
+    'Win32'   { 'x86' }
+    'Any CPU' { 'AnyCPU' }
+    default   { $Platform }
   }
-
-  if ($Platform -iin @('AnyCPU', 'Any CPU', 'Win32')) {
-    return 'x86'
-  }
-
-  return $Platform
 }
 
-Function Get-Tfm {
-    param(
-        [string]$SdkVersion
-    )
-
-    $WellKnownTFMs = @(
-        'netcoreapp1.0',
-        'netcoreapp1.1',
-        'netcoreapp2.0',
-        'netcoreapp2.1',
-        'netcoreapp2.2',
-        'netcoreapp3.0',
-        'netcoreapp3.1',
-        'net6.0-windows',
-        'net7.0-windows',
-        'net8.0-windows',
-        'net9.0-windows',
-        'net10.0-windows'
-    )
-
-    $tfm1 = ('netcoreapp' + $SdkVersion.Substring(0,3)).Trim().ToLowerInvariant()
-	$tfm2 = ('net' + $SdkVersion.Substring(0,3)).Trim().ToLowerInvariant()
-
-    return IIf (($WellKnownTFMs -icontains $tfm1) -or ($WellKnownTFMs -icontains $tfm2)) $tfm ""
+Function Get-HostRID {
+   switch ($env:PROCESSOR_ARCHITECTURE) {
+    'ARM64' {'win-arm64'}
+    'x86'   {'win-x86'}
+    default {'win-x64'}
+   }
 }
 
 Function Identify-RID {
    param(
-    [ValidateSet('x86', 'x64', 'amd64', 'AnyCPU', 'Any CPU', 'Win32', 'ARM64', IgnoreCase=$true)]
+    [ValidateSet('x86', 'x64', 'AnyCPU', 'ARM64', IgnoreCase=$true)]
     [string]$Platform
    )
 
    switch($Platform) 
    {
-    {$_ -iin @('x86', 'AnyCPU', 'Any CPU', 'Win32')} {'win-x86'}
-    {$_ -iin @('x64', 'amd64')} {'win-x64'}
-    {$_ -iin @('ARM64', 'ARM64')} {'win-arm64'}
+    'x86'    {'win-x86'}
+    'x64'    {'win-x64'}
+    'ARM64'  {'win-arm64'}
+    'AnyCPU' {Get-HostRID}
    }
-}
-
-Function Get-VsWhere {
-    if (-not (Get-PackageProvider -Name 'Chocolatey' -ErrorAction SilentlyContinue)) {
-        Install-PackageProvider Chocolatey -Force -Scope CurrentUser | Out-Null
-    }
-
-    if (-not (Get-Package -ProviderName Chocolatey -Name vswhere -ErrorAction SilentlyContinue)) {
-        Install-Package -ProviderName Chocolatey -Name vswhere -Force 
-    }
-
-    $vsWherePath = join-path (join-path "$env:SystemDrive" 'Chocolatey') 'bin'
-    $VsWhere =  (Join-Path $vsWherePath 'vswhere.bat')
-
-    if (-not (Test-Path $VsWhere)) {
-        # Try again
-        Uninstall-Package -ProviderName Chocolatey -Name vswhere -Force -ErrorAction SilentlyContinue
-        Install-Package -ProviderName Chocolatey -Name vswhere -Force
-        if (-not (Test-Path $VsWhere)) {
-            # Let's try something else 
-            $ChocolateyLib = Join-Path (Join-Path "$env:SystemDrive" 'Chocolatey') 'lib'
-            $vsw = Get-ChildItem -Recurse -File -Path $ChocolateyLib -Include 'vswhere.exe' 
-            if ($vsw) {
-                $vsWherePath = $vsw[0].FullName
-            }
-        }
-    }
-
-    if (Test-Path $VsWhere) {
-        $vsWherePath = (Get-Item $VsWhere).Directory.FullName
-        Add-EnvPath -path $vsWherePath -prepend -emitAzPipelineLogCommand
-
-        return $VsWhere
-    }
-
-    Write-Warning "Cannot find vswhere"
-    return $null
 }
 
 Function Start-VsDevCmd {
     $VsWhere = Get-VsWhere
-    $installationPath = iex "$VsWhere -prerelease -latest -property installationPath"
+    if (-not $VsWhere) {
+        Write-Error "vswhere is required to locate Visual Studio for -UseMsBuild" -ErrorAction Stop
+    }
+    $installationPath = & $VsWhere -prerelease -latest -property installationPath
     if ($installationPath -and (test-path "$installationPath\Common7\Tools\vsdevcmd.bat")) {
         & "${env:COMSPEC}" /s /c "`"$installationPath\Common7\Tools\vsdevcmd.bat`" -no_logo && set" | foreach-object {
             $name, $value = $_ -split '=', 2
@@ -253,19 +147,13 @@ Function Get-LogFile {
     param(
         [bool]$UseMsBuild,
         [string]$SolutionFile,
-        [string]$ArtifactsDir, 
-        [string]$action='build'
+        [string]$ArtifactsDir
     )
 
     $prefix = if ($UseMsBuild) { 'msbuild' } else { 'dotnet' } 
-    
     $sln = [System.IO.Path]::GetFileNameWithoutExtension($SolutionFile)
-    $name = $sln + '.' + $prefix
-    if (-not [string]::IsNullOrEmpty($action)) {
-        $name += '_' + $action
-    }
 
-    return Join-Path $ArtifactsDir ($name + '.binlog')
+    return Join-Path $ArtifactsDir ("$sln.${prefix}_build.binlog")
 }
 
 Function Get-BuildArgs {
@@ -276,53 +164,31 @@ Function Get-BuildArgs {
         [Parameter(Mandatory=$true)]
         [string]$Platform,
         [Parameter(Mandatory=$true)]
+        [string]$Configuration,
+        [Parameter(Mandatory=$true)]
         [string]$PublishDir,
         [Parameter(Mandatory=$true)]
         [string]$RuntimeIdentifier,
         [Parameter(Mandatory=$true)]
         [string]$TargetFramework,
-        [switch]$UseMsBuild,
-        [switch]$Restore
+        [switch]$UseMsBuild
     )
-    
-    [string]$escapeparser = '--%'
-    
-    $Verbosity = 'quiet'
-    $NodeReuse = 'false'
-    $LangVersion = 'latest'
 
-    if (-not $Restore) {
-        $BuildArgs = "$escapeparser /bl:$LogFile /p:Platform=$Platform /p:LangVersion=$LangVersion /p:PublishDir=$PublishDir /p:UseCommonOutputDirectory=true /p:TargetFramework=$TargetFramework /p:RuntimeIdentifier=$RuntimeIdentifier /clp:Summary;Verbosity=$Verbosity /nr:$NodeReuse"
-    } else {
-        $BuildArgs = "$escapeparser /bl:$RestoreLogFile /p:TargetFramework=$TargetFramework /p:RuntimeIdentifier=$RuntimeIdentifier /clp:Summary;Verbosity=$Verbosity /nr:$NodeReuse"
-    }
-    
+    # The solution's platform is named 'Any CPU' (with a space)
+    $SlnPlatform = if ($Platform -ieq 'AnyCPU') { '"Any CPU"' } else { $Platform }
+
+    $BuildArgs = "--% /bl:$LogFile /p:Configuration=$Configuration /p:Platform=$SlnPlatform /p:LangVersion=latest /p:PublishDir=$PublishDir /p:UseCommonOutputDirectory=true /p:TargetFramework=$TargetFramework /p:RuntimeIdentifier=$RuntimeIdentifier /clp:Summary;Verbosity=quiet /nr:false"
+
     if ($UseMsBuild) {
-        $BuildArgs += " /m"
-        if ($Restore) {
-            $BuildArgs += " /t:restore"
-        } else {
-            $BuildArgs += " /t:publish"
-        }
+        # msbuild does not restore implicitly in publish; dotnet publish does
+        $BuildArgs += " /m /restore /t:publish"
     }
-    
+
     return $BuildArgs
 }
-
-Function Ensure-Directory {
-    param(
-        [string]$Directory
-    )
-    
-    if (-not (Test-Path $Directory)) {
-        New-Item -ItemType Directory -Path $Directory | Out-Null
-    }
-}
-
 ###################### Start of main script #########################
 
-# Chocolatey requires min TLS1.2
-# https://chocolatey.org/blog/remove-support-for-old-tls-versions
+# Downloads (vswhere, dotnet-install) require min TLS 1.2 on Windows PowerShell 5.1
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 if ($psISE) {
@@ -334,8 +200,6 @@ if ($psISE) {
 if ($UseMsBuild) {
     Start-VsDevCmd
 }
-
-[string]$escapeparser = '--%'
 
 $Platform = Fixup-Platform $Platform
 $RepoRoot = (Get-Item $Eng).Parent.FullName
@@ -368,9 +232,9 @@ $PublishDir = Join-Path $Artifacts 'publish'
 $ArtifactsTemp = Join-Path $Artifacts 'Temp' 
 $RuntimeIdentifier = Identify-RID $Platform
 
-Ensure-Directory $Artifacts
-Ensure-Directory $ArtifactsTemp
-Ensure-Directory $PublishDir
+New-Item -ItemType Directory -Path $Artifacts -Force | Out-Null
+New-Item -ItemType Directory -Path $ArtifactsTemp -Force | Out-Null
+New-Item -ItemType Directory -Path $PublishDir -Force | Out-Null
 
 <# Save Global.json file #>
 Copy-Item $GlobalJson -Destination (join-path $ArtifactsTemp 'global.json') -Force
@@ -381,6 +245,9 @@ if ($AdditionalNuGetFeeds) {
 }
 
 Try {
+    # Dot-sourced scripts (dotnet-install.ps1 has its own -DryRun) can overwrite $DryRun
+    $IsDryRun = [bool]$DryRun
+
     <# Run in local scope to inherit updates to $env:PATH #>
     . $EnsureGlobalJsonSdk -g $GlobalJson -i $DotNetToolsDirectory -a $env:PROCESSOR_ARCHITECTURE -f $TargetFramework -AdditionalNuGetFeeds $AdditionalNuGetFeeds -SdkVersionOverride $SdkVersionOverride
     if (-not (Test-Path $DotNet)) {
@@ -392,87 +259,27 @@ Try {
 
     $LogFiles = @()
     $BuildCommands = @()
-    
-    if (-not $UseMsBuild) {
-        $LogFile = Get-LogFile -UseMsBuild $false -SolutionFile $Solution -ArtifactsDir $Artifacts
-        $RestoreLogFile = Get-LogFile -UseMsBuild $false -SolutionFile $Solution -ArtifactsDir $Artifacts -action 'restore' 
 
-        $LogFiles += $RestoreLogFile
+    $Tool = if ($UseMsBuild) { 'msbuild' } else { "$DotNet publish" }
+    $Solutions = if ($UseMsBuild) { @($Solution, $MsBuildOnlySolution) } else { @($Solution) }
+
+    foreach ($Sln in $Solutions) {
+        $LogFile = Get-LogFile -UseMsBuild $UseMsBuild -SolutionFile $Sln -ArtifactsDir $Artifacts
         $LogFiles += $LogFile
 
-        $BuildArgs = Get-BuildArgs -LogFile $LogFile -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -TargetFramework $TargetFramework
-        $RestoreArgs = Get-BuildArgs -LogFile $RestoreLogFile -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -Restore -TargetFramework $TargetFramework
-
-        $BuildCmd = "$DotNet restore $RestoreArgs $Solution"
+        $BuildArgs = Get-BuildArgs -LogFile $LogFile -Platform $Platform -Configuration $Configuration -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -TargetFramework $TargetFramework -UseMsBuild:$UseMsBuild
+        $BuildCmd = "$Tool $BuildArgs $Sln"
         Write-Verbose $BuildCmd
-        if (-not $DryRun) {
-            $BuildCommands += $BuildCmd
-            Invoke-Expression $BuildCmd
-        }
-
-        $BuildCmd = "$DotNet publish $BuildArgs $Solution"
-        Write-Verbose $BuildCmd
-        if (-not $DryRun) {
-            $BuildCommands += $BuildCmd        
+        $BuildCommands += $BuildCmd
+        if (-not $IsDryRun) {
             Invoke-Expression $BuildCmd
         }
     }
-
-    
-    if ($UseMsBuild) {       
-        $LogFile = Get-LogFile -UseMsBuild $true -SolutionFile $Solution -ArtifactsDir $Artifacts
-        $RestoreLogFile = Get-LogFile -UseMsBuild $true -SolutionFile $Solution -ArtifactsDir $Artifacts -action 'restore' 
-               
-        $BuildArgs = Get-BuildArgs -LogFile $LogFile -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -UseMsBuild -TargetFramework $TargetFramework
-        $RestoreArgs = Get-BuildArgs -LogFile $RestoreLogFile -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -UseMsBuild -Restore -TargetFramework $TargetFramework
-
-        $LogFile2 = Get-LogFile -UseMsBuild $true -SolutionFile $MsBuildOnlySolution -ArtifactsDir $Artifacts
-        $RestoreLogFile2 = Get-LogFile -UseMsBuild $true -SolutionFile $MsBuildOnlySolution -ArtifactsDir $Artifacts -action 'restore' 
-        
-        $BuildArgs2 = Get-BuildArgs -LogFile $LogFile2 -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -UseMsBuild -TargetFramework $TargetFramework
-        $RestoreArgs2 = Get-BuildArgs -LogFile $RestoreLogFile2 -Platform $Platform -PublishDir $PublishDir -RuntimeIdentifier $RuntimeIdentifier -UseMsBuild -Restore -TargetFramework $TargetFramework
-
-        $LogFiles += $RestoreLogFile
-        $LogFiles += $LogFile
-        $LogFiles += $RestoreLogFile2
-        $LogFiles += $LogFile2
-        
-        $BuildCmd = "msbuild $RestoreArgs $Solution"
-        Write-Verbose $BuildCmd
-        if (-not $DryRun) {
-            $BuildCommands += $BuildCmd        
-            Invoke-Expression $BuildCmd
-        }
-
-        $BuildCmd = "msbuild $BuildArgs $Solution"
-        Write-Verbose $BuildCmd
-        if (-not $DryRun) {
-            $BuildCommands += $BuildCmd        
-            Invoke-Expression $BuildCmd
-        }
-
-        $BuildCmd = "msbuild $RestoreArgs2 $MsBuildOnlySolution"
-        Write-Verbose $BuildCmd
-        if (-not $DryRun) {
-            $BuildCommands += $BuildCmd        
-            Invoke-Expression $BuildCmd
-        }
-
-        $BuildCmd = "msbuild $BuildArgs2 $MsBuildOnlySolution"
-        Write-Verbose $BuildCmd
-        if (-not $DryRun) {
-            $BuildCommands += $BuildCmd        
-            Invoke-Expression $BuildCmd
-        }
-    }
-   
-
-
     Write-Host "Build Commands:"
     $BuildCommands.ForEach({
         Write-Host ("`t" + $_)
     })
-    Write-Host "\n"
+    Write-Host ""
     
     Write-Host "Build Logs:"
     $LogFiles.ForEach({
