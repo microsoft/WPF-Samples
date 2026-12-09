@@ -18,7 +18,8 @@ param(
 
   [string] [Alias('f')]
   [Parameter(HelpMessage='TargetFramework to match from global.json/altsdk section for an alternate SDK version')]
-  [ValidateSet('', $null, 'net8.0-windows','net9.0-windows', 'net10.0-windows', IgnoreCase=$true)]
+
+  [ValidateSet('', $null, 'net8.0-windows','net9.0-windows', 'net10.0-windows', 'net11.0-windows', IgnoreCase=$true)]
   $TargetFramework='',
 
   [string]
