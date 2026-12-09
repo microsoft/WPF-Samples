@@ -51,6 +51,24 @@ After cloning the WPF-Samples respository, there will be two solution files in t
 * Alternatively, navigate to the directory of a sample and build with 'dotnet build' or 'msbuild' specifying the target project file. 
 * WPF-Samples.msbuild.sln contains projects that can be built only with `msbuild` or Visual Studio, and will not compile with `dotnet build`. These projects contain C++ code, for which there is no support in `dotnet build`
 
+### Building with the build script
+
+The `build.cmd` script in the repo root installs the SDK specified in `global.json` and builds the samples. Run it from a Windows command prompt:
+
+```
+build.cmd                              # builds WPFSamples.sln
+build.cmd -Accessibility               # builds WPFSamples.Accessibility.sln
+build.cmd -Gallery                     # builds the WPF Gallery solution
+build.cmd -MsBuild                     # builds WPFSamples.msbuild.sln (uses MSBuild; requires Visual Studio)
+build.cmd -UseMsBuild                  # builds WPFSamples.sln and WPFSamples.msbuild.sln with MSBuild
+build.cmd -Project <path-to-sln-or-proj> -Publish
+build.cmd -Configuration Release -Platform x86
+build.cmd -Clean                       # deletes build outputs (artifacts, bin, obj)
+build.cmd /p:Name=Value                # unknown arguments are passed to dotnet/MSBuild
+```
+
+Output goes to the `artifacts` folder. See [eng/README.md](eng/README.md) for all options.
+
 The easiest way to use these samples without using Git is to download the zip file containing the current version (using the link below or by clicking the "Download ZIP" button on the [repo](https://github.com/microsoft/WPF-Samples?tab=readme-ov-file) page). You can then unzip the entire archive and use the samples in Visual Studio 2022.
 
    [Download the samples ZIP](../../archive/main.zip)

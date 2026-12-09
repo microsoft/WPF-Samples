@@ -45,6 +45,17 @@ PARAMETERS
     -Project <String>
         Path (relative or absolute) to a single .sln, .slnx, .csproj, .vbproj or .fsproj file to build instead of WPFSamples.sln.
 
+    -Accessibility [<SwitchParameter>]
+                Build WPFSamples.Accessibility.sln.
+
+    -MsBuild [<SwitchParameter>]
+                Build WPFSamples.msbuild.sln (implies -UseMsBuild).
+
+    -Gallery [<SwitchParameter>]
+                Build Sample Applications\WPFGallery\WPFGallery.sln.
+
+                -Project, -Accessibility, -MsBuild and -Gallery are mutually exclusive.
+
     -Publish [<SwitchParameter>]
         Publish the output to artifacts\...\publish. By default only a build is done.
 

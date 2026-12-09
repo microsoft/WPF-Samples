@@ -30,8 +30,16 @@
     artifacts\<Configuration>\<TargetFramework>\<Platform>. Currently, net8.0-windows, net9.0-windows, net10.0-windows and net11.0-windows are supported.
 .PARAMETER Project
     A solution (.sln/.slnx) or project (.csproj/.vbproj/.fsproj) file to build. Relative paths are
-    resolved from the current directory. When not specified, WPFSamples.sln is built (plus
+    resolved from the current directory. When no target is specified, WPFSamples.sln is built (plus
     WPFSamples.msbuild.sln with -UseMsBuild). 
+.PARAMETER Accessibility
+    Build WPFSamples.Accessibility.sln. Cannot be combined with -Project, -MsBuild or -Gallery.
+.PARAMETER MsBuild
+    Build WPFSamples.msbuild.sln, which can only be built with MSBuild (implies -UseMsBuild).
+    Cannot be combined with -Project, -Accessibility or -Gallery.
+.PARAMETER Gallery
+    Build the WPF Gallery solution (Sample Applications\WPFGallery\WPFGallery.sln).
+    Cannot be combined with -Project, -Accessibility or -MsBuild.
 .PARAMETER Publish
     Publish the output to artifacts\...\publish. By default only a build is done. 
 .PARAMETER Clean
@@ -88,6 +96,18 @@ param(
   [Parameter(Mandatory=$false, HelpMessage='A solution or project file to build instead of the default solution(s)')]
   [string]
   $Project = $null,
+
+  [switch]
+  [Parameter(HelpMessage='Build WPFSamples.Accessibility.sln')]
+  $Accessibility,
+
+  [switch]
+  [Parameter(HelpMessage='Build WPFSamples.msbuild.sln (implies -UseMsBuild)')]
+  $MsBuild,
+
+  [switch]
+  [Parameter(HelpMessage='Build the WPF Gallery solution')]
+  $Gallery,
 
   [switch]
   [Parameter(HelpMessage='Publish the output to the artifacts folder')]
@@ -252,6 +272,18 @@ if ($Clean) {
     exit 0
 }
 
+$ProjectSetFiles = $null
+$Selected = @(@($Accessibility, $MsBuild, $Gallery, [bool]$Project) | Where-Object { $_ })
+if ($Selected.Count -gt 1) {
+    Write-Error "-Project, -Accessibility, -MsBuild and -Gallery are mutually exclusive." -ErrorAction Stop
+}
+if ($Accessibility) { $ProjectSetFiles = @('WPFSamples.Accessibility.sln') }
+elseif ($MsBuild) { $ProjectSetFiles = @('WPFSamples.msbuild.sln'); $UseMsBuild = [switch]$true }
+elseif ($Gallery) { $ProjectSetFiles = @('Sample Applications\WPFGallery\WPFGallery.sln') }
+if ($ProjectSetFiles) {
+    $ProjectSetFiles = @($ProjectSetFiles | ForEach-Object { Join-Path $RepoRoot $_ })
+}
+
 if ($UseMsBuild) {
     Start-VsDevCmd
 }
@@ -333,7 +365,7 @@ Try {
 
     $Action = if ($Publish) { 'publish' } else { 'build' }
 
-    $Targets = if ($Project) { @($ProjectPath) } elseif ($UseMsBuild) { @($Solution, $MsBuildOnlySolution) } else { @($Solution) }
+    $Targets = if ($ProjectSetFiles) { $ProjectSetFiles } elseif ($Project) { @($ProjectPath) } elseif ($UseMsBuild) { @($Solution, $MsBuildOnlySolution) } else { @($Solution) }
 
     foreach ($Target in $Targets) {
         $IsSolution = [IO.Path]::GetExtension($Target) -in '.sln', '.slnx'
