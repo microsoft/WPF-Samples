@@ -1,11 +1,18 @@
 ﻿<Window x:Class="GeometryDesignerDemo.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:GeometryDesignerDemo"
-        mc:Ignorable="d"
-        Title="MainWindow" ContentRendered="OnUiReady">
+        xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
+        Title="MainWindow">
+    <i:Interaction.Triggers>
+        <i:EventTrigger EventName="ContentRendered">
+            <i:InvokeCommandAction Command="{Binding InitializeCommand}"
+                                   CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" />
+        </i:EventTrigger>
+        <i:EventTrigger EventName="SizeChanged">
+            <i:InvokeCommandAction Command="{Binding ResizeCommand}"
+                                   CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" />
+        </i:EventTrigger>
+    </i:Interaction.Triggers>
     <StackPanel Orientation="Horizontal" ClipToBounds="True" VerticalAlignment="Stretch">
         <Grid Width="200" VerticalAlignment="Stretch" Background="LightGray" Name="LeftPanel">
             <Grid.RowDefinitions>
@@ -18,8 +25,14 @@
                 <Canvas>
                     <Label Canvas.Left="0" Canvas.Top="5" FontStyle="Italic" FontWeight="Bold" FontSize="14">Step 1:</Label>
                     <Label FontSize="12" Canvas.Left="10" Canvas.Top="25">Select Geometry</Label>
-                    <ComboBox Name="GeometryTypeCB" SelectionChanged="OnGeometrySelectionChange" Canvas.Top="50"
-                              Canvas.Left="12" MaxWidth="80" Width="80" SelectedIndex="0">
+                    <ComboBox Name="GeometryTypeCB" Canvas.Top="50" Canvas.Left="12" MaxWidth="80" Width="80"
+                              SelectedIndex="{Binding SelectedGeometryIndex, Mode=TwoWay}">
+                        <i:Interaction.Triggers>
+                            <i:EventTrigger EventName="SelectionChanged">
+                                <i:InvokeCommandAction Command="{Binding GeometrySelectionChangedCommand}"
+                                                       CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </i:EventTrigger>
+                        </i:Interaction.Triggers>
                         <ComboBoxItem>Line</ComboBoxItem>
                         <ComboBoxItem>Ellipse</ComboBoxItem>
                         <ComboBoxItem>Rectangle</ComboBoxItem>
@@ -41,7 +54,9 @@
                         <TextBox AcceptsTab="False" Name="LineEndPoint" Width="50" Canvas.Left="90" Canvas.Top="75" />
                         <Label FontSize="14" FontWeight="Bold" Canvas.Left="89" Canvas.Top="110">Of</Label>
                         <Label FontSize="14" FontWeight="Bold" Canvas.Left="45" Canvas.Top="130">Line Geometry</Label>
-                        <Button Canvas.Top="171" Canvas.Left="70" Width="55" Click="OnInsertGeometry">Insert</Button>
+                        <Button Canvas.Top="171" Canvas.Left="70" Width="55"
+                                Command="{Binding InsertGeometryCommand}"
+                                CommandParameter="{Binding RelativeSource={RelativeSource Self}}">Insert</Button>
                     </Canvas>
                     <Canvas Name="EllipsePane" Width="0" Height="0" ClipToBounds="True">
                         <Label FontSize="14" FontStyle="Italic" FontWeight="Bold" Canvas.Left="0">Step 2:</Label>
@@ -55,7 +70,9 @@
                         <TextBox Name="EllipseRadiusY" Width="50" Canvas.Left="90" Canvas.Top="105" />
                         <Label FontSize="14" FontWeight="Bold" Canvas.Left="89" Canvas.Top="140">Of</Label>
                         <Label FontSize="14" FontWeight="Bold" Canvas.Left="30" Canvas.Top="160">Ellipse Geometry</Label>
-                        <Button Canvas.Top="201" Canvas.Left="70" Width="55" Click="OnInsertGeometry">Insert</Button>
+                        <Button Canvas.Top="201" Canvas.Left="70" Width="55"
+                                Command="{Binding InsertGeometryCommand}"
+                                CommandParameter="{Binding RelativeSource={RelativeSource Self}}">Insert</Button>
                     </Canvas>
                     <Canvas Name="RectanglePane" Width="0" Height="0" ClipToBounds="True">
                         <Label FontSize="14" FontStyle="Italic" FontWeight="Bold" Canvas.Left="0">Step 2:</Label>
@@ -72,7 +89,9 @@
                         <TextBox Name="RectangleRadiusY" Width="50" Canvas.Left="90" Canvas.Top="165">0</TextBox>
                         <Label FontSize="14" FontWeight="Bold" Canvas.Left="89" Canvas.Top="200">Of</Label>
                         <Label FontSize="14" FontWeight="Bold" Canvas.Left="25" Canvas.Top="220">Rectangle Geometry</Label>
-                        <Button Canvas.Top="261" Canvas.Left="70" Width="55" Click="OnInsertGeometry">Insert</Button>
+                        <Button Canvas.Top="261" Canvas.Left="70" Width="55"
+                                Command="{Binding InsertGeometryCommand}"
+                                CommandParameter="{Binding RelativeSource={RelativeSource Self}}">Insert</Button>
                     </Canvas>
                     <Canvas Name="BezierPane" Width="0" Height="0" ClipToBounds="True">
                         <Label FontSize="14" FontStyle="Italic" FontWeight="Bold" Canvas.Left="0">Step 2:</Label>
@@ -87,7 +106,9 @@
                         <TextBox Name="BezierPoint3" Width="50" Canvas.Left="90" Canvas.Top="135" />
                         <Label FontSize="14" FontWeight="Bold" Canvas.Left="89" Canvas.Top="175">Of</Label>
                         <Label FontSize="14" FontWeight="Bold" Canvas.Left="75" Canvas.Top="195">Bezier</Label>
-                        <Button Canvas.Top="221" Canvas.Left="70" Width="55" Click="OnInsertGeometry">Insert</Button>
+                        <Button Canvas.Top="221" Canvas.Left="70" Width="55"
+                                Command="{Binding InsertGeometryCommand}"
+                                CommandParameter="{Binding RelativeSource={RelativeSource Self}}">Insert</Button>
                     </Canvas>
                     <Canvas Name="ArcPane" Width="0" Height="0" ClipToBounds="True">
                         <Label FontSize="14" FontStyle="Italic" FontWeight="Bold" Canvas.Left="0">Step 2:</Label>
@@ -112,7 +133,9 @@
                         </ComboBox>
                         <Label FontSize="14" FontWeight="Bold" Canvas.Left="89" Canvas.Top="235">Of</Label>
                         <Label FontSize="14" FontWeight="Bold" Canvas.Left="25" Canvas.Top="255">Arc Geometry</Label>
-                        <Button Canvas.Top="296" Canvas.Left="70" Width="55" Click="OnInsertGeometry">Insert</Button>
+                        <Button Canvas.Top="296" Canvas.Left="70" Width="55"
+                                Command="{Binding InsertGeometryCommand}"
+                                CommandParameter="{Binding RelativeSource={RelativeSource Self}}">Insert</Button>
                     </Canvas>
 
                 </StackPanel>
@@ -125,13 +148,21 @@
                         <Label FontSize="12" FontStyle="Italic" FontWeight="Bold" Canvas.Left="55" Canvas.Top="3">Generate xaml</Label>
                     </StackPanel>
                     <StackPanel Height="10" />
-                    <Button Name="ShowHideXAMLButton" Width="120" Click="OnShowHideXaml">
-                        <Label FontSize="13" FontWeight="Bold">Show XAML</Label>
+                    <Button Name="ShowHideXAMLButton" Width="120"
+                            Command="{Binding ToggleXamlCommand}"
+                            CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}">
+                        <Label FontSize="13" FontWeight="Bold" Content="{Binding XamlButtonText}" />
                     </Button>
                 </StackPanel>
             </Border>
         </Grid>
         <Canvas Width="1000" VerticalAlignment="Stretch" Name="DesignerPane" ClipToBounds="True">
+            <i:Interaction.Triggers>
+                <i:EventTrigger EventName="MouseLeave">
+                    <i:InvokeCommandAction Command="{Binding DesignerPaneMouseLeaveCommand}"
+                                           CommandParameter="{Binding RelativeSource={RelativeSource AncestorType=Window}}" />
+                </i:EventTrigger>
+            </i:Interaction.Triggers>
             <Canvas Width="1000" Height="1000" Canvas.Left="0" Canvas.Top="0">
                 <Canvas.Background>
                     <VisualBrush x:Name="LogoBrush"
@@ -200,7 +231,7 @@
             </Canvas>
             <DockPanel Name="XAMLPane" Width="0" Height="0">
                 <TextBox AcceptsTab="False" VerticalAlignment="Stretch" AcceptsReturn="True" Background="LightYellow"
-                         TextWrapping="Wrap" />
+                         TextWrapping="Wrap" Text="{Binding XamlText, UpdateSourceTrigger=PropertyChanged}" />
             </DockPanel>
         </Canvas>
     </StackPanel>

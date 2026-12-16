@@ -12,6 +12,7 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using Microsoft.Xaml.Behaviors;
 
 namespace GeometryDesignerDemo
 {
@@ -20,47 +21,47 @@ namespace GeometryDesignerDemo
     /// </summary>
     public partial class MainWindow : Window
     {
-        public MainWindow()
+        public MainWindow(MainViewModel viewModel)
         {
             InitializeComponent();
+            DataContext = viewModel;
         }
 
-        private void OnUiReady(object sender, EventArgs e)
+        private MainViewModel ViewModel => (MainViewModel)DataContext;
+
+        public void OnUiReady()
         {
             LinePane.Width = ((StackPanel) LinePane.Parent).ActualWidth;
             LinePane.Height = ((StackPanel) LinePane.Parent).ActualHeight;
-            DesignerPane.MouseLeave += DesignerPane_MouseLeave;
-            SizeChanged += Window1_SizeChanged;
         }
 
-        private void Window1_SizeChanged(object sender, SizeChangedEventArgs e)
+        public void Window1_SizeChanged()
         {
             XAMLPane.BeginAnimation(Canvas.TopProperty, null);
-            if (_isShow)
+            if (ViewModel.IsXamlVisible)
             {
-                XAMLPane.SetValue(Canvas.TopProperty, e.NewSize.Height - 70);
+                XAMLPane.SetValue(Canvas.TopProperty, ActualHeight - 70);
             }
             else
             {
-                XAMLPane.SetValue(Canvas.TopProperty, e.NewSize.Height);
+                XAMLPane.SetValue(Canvas.TopProperty, ActualHeight);
             }
-            XAMLPane.Width = e.NewSize.Width - 205;
+            XAMLPane.Width = ActualWidth - 205;
         }
 
-        private void OnShowHideXaml(object sender, RoutedEventArgs e)
+        public void OnShowHideXaml()
         {
-            var xamlString = XamlWriter.Save(DrawingPane);
-            ((TextBox) XAMLPane.Children[0]).Text = xamlString;
+            ViewModel.XamlText = XamlWriter.Save(DrawingPane);
 
-            if (!_isShow)
+            if (!ViewModel.IsXamlVisible)
             {
-                _isShow = !_isShow;
+                ViewModel.IsXamlVisible = true;
                 XAMLPane.Width = ActualWidth - 205;
                 XAMLPane.Height = 50;
                 var yLocation = DesignerPane.ActualHeight;
                 XAMLPane.SetValue(Canvas.LeftProperty, DesignerPane.GetValue(Canvas.LeftProperty));
                 XAMLPane.SetValue(Canvas.TopProperty, yLocation);
-                ((Label) ((Button) sender).Content).Content = "Hide XAML";
+                ViewModel.XamlButtonText = "Hide XAML";
 
                 //Start animation
                 var db = new DoubleAnimation
@@ -74,8 +75,8 @@ namespace GeometryDesignerDemo
             }
             else
             {
-                _isShow = !_isShow;
-                ((Label) ((Button) sender).Content).Content = "Show XAML";
+                ViewModel.IsXamlVisible = false;
+                ViewModel.XamlButtonText = "Show XAML";
 
                 var dbShrink = new DoubleAnimation
                 {
@@ -89,20 +90,15 @@ namespace GeometryDesignerDemo
             }
         }
 
-        private void OnGeometrySelectionChange(object sender, SelectionChangedEventArgs e)
+        public void OnGeometrySelectionChange()
         {
-            var box = sender as ComboBox;
-
-            if (box.Name != "GeometryTypeCB")
-                return;
-
             if (_initialSelection)
             {
                 _initialSelection = !_initialSelection;
             }
             else
             {
-                GeometryPaneChange(((ComboBoxItem) box.SelectedItem).Content, true);
+                GeometryPaneChange(((ComboBoxItem) GeometryTypeCB.SelectedItem).Content, true);
             }
         }
 
@@ -465,7 +461,7 @@ namespace GeometryDesignerDemo
 
 
         //If mouse leaves the DesignerPane, hide all of the control points
-        private void DesignerPane_MouseLeave(object sender, MouseEventArgs e)
+        public void DesignerPane_MouseLeave()
         {
             foreach (var o in DesignerPane.Children)
             {
@@ -477,9 +473,9 @@ namespace GeometryDesignerDemo
         }
 
 
-        private void path_MouseEnter(object sender, MouseEventArgs e)
+        public void Path_MouseEnter(Path path)
         {
-            var pathId = ((Path) sender).Name;
+            var pathId = path.Name;
 
             //Search and set visibility on all of the related control points
             foreach (var o in DesignerPane.Children)
@@ -496,7 +492,7 @@ namespace GeometryDesignerDemo
         }
 
 
-        private void OnInsertGeometry(object sender, RoutedEventArgs e)
+        public void OnInsertGeometry(Button button)
         {
             try
             {
@@ -508,7 +504,7 @@ namespace GeometryDesignerDemo
                         StrokeThickness = 2
                     };
 
-                    var gb = GeometryFactory((FrameworkElement) ((Button) sender).Parent);
+                    var gb = GeometryFactory((FrameworkElement) button.Parent);
 
 
                     switch (gb.GeometryType)
@@ -543,15 +539,15 @@ namespace GeometryDesignerDemo
                     }
 
                     path.Data = gb.CreateGeometry();
-                    path.MouseEnter += path_MouseEnter;
+                    AttachCommand(path, "MouseEnter", ViewModel.PathMouseEnterCommand);
                     _currentElement = path;
                     DrawingPane.Children.Add(path);
-                    ((Button) sender).Content = "Update";
+                    button.Content = "Update";
                     _isInsert = !_isInsert;
                 }
                 else
                 {
-                    var gbUpdate = GeometryFactory((FrameworkElement) ((Button) sender).Parent);
+                    var gbUpdate = GeometryFactory((FrameworkElement) button.Parent);
                     _currentElement.Data = gbUpdate.CreateGeometry();
                     UpdateControlPoints(gbUpdate.ControlPoints);
                 }
@@ -573,29 +569,26 @@ namespace GeometryDesignerDemo
         private Point _movingPreviousLocation;
 
 
-        private void Ellipse_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        public void ControlPoint_MouseLeftButtonDown(Ellipse el)
         {
-            var el = (Ellipse) sender;
             el.Cursor = Cursors.Hand;
             _isMoving = true;
-            _movingPreviousLocation = e.GetPosition(DrawingPane);
+            _movingPreviousLocation = Mouse.GetPosition(DrawingPane);
         }
 
-        private void Ellipse_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        public void ControlPoint_MouseLeftButtonUp(Ellipse el)
         {
-            var el = (Ellipse) sender;
             el.Cursor = Cursors.Arrow;
             _isMoving = false;
         }
 
 
-        private void Ellipse_MouseMove(object sender, MouseEventArgs e)
+        public void ControlPoint_MouseMove(Ellipse el)
         {
-            var el = (Ellipse) sender;
             Point movingEndLocation;
             if (_isMoving)
             {
-                movingEndLocation = e.GetPosition(DrawingPane);
+                movingEndLocation = Mouse.GetPosition(DrawingPane);
 
 
                 Canvas.SetLeft(el, movingEndLocation.X - el.Width/2);
@@ -898,7 +891,7 @@ namespace GeometryDesignerDemo
 
             p.Data = pg;
             var xamlString = XamlWriter.Save(DrawingPane);
-            ((TextBox) XAMLPane.Children[0]).Text = xamlString;
+            ViewModel.XamlText = xamlString;
         }
 
         private void UpdateLineGeometry(Point movingEndLocation, string id)
@@ -930,7 +923,7 @@ namespace GeometryDesignerDemo
                                                    "' in UpdateLineGeometry()");
             }
             var xamlString = XamlWriter.Save(DrawingPane);
-            ((TextBox) XAMLPane.Children[0]).Text = xamlString;
+            ViewModel.XamlText = xamlString;
         }
 
         private void UpdateEllipseGeometry(Point movingEndLocation, string id)
@@ -1074,7 +1067,7 @@ namespace GeometryDesignerDemo
                     throw new ApplicationException("Error: incorrect EllipseGeometry control point type");
             }
             var xamlString = XamlWriter.Save(DrawingPane);
-            ((TextBox) XAMLPane.Children[0]).Text = xamlString;
+            ViewModel.XamlText = xamlString;
         }
 
         private void UpdateRectangleGeometry(Point movingEndLocation, string id)
@@ -1219,7 +1212,7 @@ namespace GeometryDesignerDemo
                     throw new ApplicationException("Error: Incorrect control point type");
             }
             var xamlString = XamlWriter.Save(DrawingPane);
-            ((TextBox) XAMLPane.Children[0]).Text = xamlString;
+            ViewModel.XamlText = xamlString;
         }
 
         private void UpdateBezierGeometry(Point movingEndLocation, string id)
@@ -1258,7 +1251,7 @@ namespace GeometryDesignerDemo
 
             p.Data = pg;
             var xamlString = XamlWriter.Save(DrawingPane);
-            ((TextBox) XAMLPane.Children[0]).Text = xamlString;
+            ViewModel.XamlText = xamlString;
         }
 
         private string GetControlPointTypeInId(string id)
@@ -1352,9 +1345,7 @@ namespace GeometryDesignerDemo
                 Canvas.SetTop(e, ((Point) controlPoints[i]).Y - e.Height/2);
 
 
-                e.MouseLeftButtonDown += Ellipse_MouseLeftButtonDown;
-                e.MouseLeftButtonUp += Ellipse_MouseLeftButtonUp;
-                e.MouseMove += Ellipse_MouseMove;
+                AttachControlPointCommands(e);
 
                 //Add the control point to the Designer Pane
                 //DesignerPane.Children.Add(e);
@@ -1407,9 +1398,7 @@ namespace GeometryDesignerDemo
                 Canvas.SetLeft(e, ((Point) controlPoints[i]).X - e.Width/2);
                 Canvas.SetTop(e, ((Point) controlPoints[i]).Y - e.Height/2);
 
-                e.MouseLeftButtonDown += Ellipse_MouseLeftButtonDown;
-                e.MouseLeftButtonUp += Ellipse_MouseLeftButtonUp;
-                e.MouseMove += Ellipse_MouseMove;
+                AttachControlPointCommands(e);
 
                 //Add the control point to the Designer Pane
                 DesignerPane.Children.Insert(DesignerPane.Children.Count - 1, e);
@@ -1461,9 +1450,7 @@ namespace GeometryDesignerDemo
                 e.Height = ControlPointMarkerHeight;
                 Canvas.SetLeft(e, ((Point) controlPoints[i]).X - e.Width/2);
                 Canvas.SetTop(e, ((Point) controlPoints[i]).Y - e.Height/2);
-                e.MouseLeftButtonDown += Ellipse_MouseLeftButtonDown;
-                e.MouseLeftButtonUp += Ellipse_MouseLeftButtonUp;
-                e.MouseMove += Ellipse_MouseMove;
+                AttachControlPointCommands(e);
 
                 //Add the control point to the Designer Pane
                 DesignerPane.Children.Insert(DesignerPane.Children.Count - 1, e);
@@ -1506,9 +1493,7 @@ namespace GeometryDesignerDemo
                 Canvas.SetLeft(e, ((Point) controlPoints[i]).X - e.Width/2);
                 Canvas.SetTop(e, ((Point) controlPoints[i]).Y - e.Height/2);
 
-                e.MouseLeftButtonDown += Ellipse_MouseLeftButtonDown;
-                e.MouseLeftButtonUp += Ellipse_MouseLeftButtonUp;
-                e.MouseMove += Ellipse_MouseMove;
+                AttachControlPointCommands(e);
 
                 //Add the control point to the Designer Pane
                 //DesignerPane.Children.Insert(DesignerPane.Children.Count - 2, e);
@@ -1557,9 +1542,7 @@ namespace GeometryDesignerDemo
                 e.Height = ControlPointMarkerHeight;
                 Canvas.SetLeft(e, ((Point) controlPoints[i]).X - e.Width/2);
                 Canvas.SetTop(e, ((Point) controlPoints[i]).Y - e.Height/2);
-                e.MouseLeftButtonDown += Ellipse_MouseLeftButtonDown;
-                e.MouseLeftButtonUp += Ellipse_MouseLeftButtonUp;
-                e.MouseMove += Ellipse_MouseMove;
+                AttachControlPointCommands(e);
 
                 //Add the control point to the Designer Pane
                 DesignerPane.Children.Insert(DesignerPane.Children.Count - 1, e);
@@ -1602,10 +1585,28 @@ namespace GeometryDesignerDemo
         private int _rectangleCount = 1;
         private int _arcCount = 1;
         private int _bezierCount = 1;
-        private bool _isShow;
         private Path _currentElement;
         private bool _isInsert = true;
 
         #endregion
+
+        private void AttachControlPointCommands(Ellipse controlPoint)
+        {
+            AttachCommand(controlPoint, "MouseLeftButtonDown", ViewModel.ControlPointMouseLeftButtonDownCommand);
+            AttachCommand(controlPoint, "MouseLeftButtonUp", ViewModel.ControlPointMouseLeftButtonUpCommand);
+            AttachCommand(controlPoint, "MouseMove", ViewModel.ControlPointMouseMoveCommand);
+        }
+
+        private static void AttachCommand(FrameworkElement element, string eventName, ICommand command)
+        {
+            var trigger = new Microsoft.Xaml.Behaviors.EventTrigger(eventName);
+            var invokeCommand = new InvokeCommandAction
+            {
+                Command = command,
+                CommandParameter = element
+            };
+            trigger.Actions.Add(invokeCommand);
+            Interaction.GetTriggers(element).Add(trigger);
+        }
     }
 }
