@@ -9,7 +9,7 @@ SYNOPSIS
 
 
 SYNTAX
-    build.ps1 [-Architecture <String>] [-Configuration <String>] [-TargetFramework <String>] [-Project <String>] [-Publish] [-Clean] [-DryRun] [-UseMsBuild] [<CommonParameters>]
+    build.ps1 [-Platform <String>] [-Configuration <String>] [-TargetFramework <String>] [-Project <String>] [-Publish] [-Clean] [-DryRun] [-UseMsBuild] [<CommonParameters>]
 
 
 DESCRIPTION
@@ -18,15 +18,17 @@ DESCRIPTION
 
 
 PARAMETERS
-    -Architecture <String>
+    -Platform <String>
         The Platform architecture to build.
-        Valid values are AnyCPU, 'Any CPU', x86, Win32, x64, and amd64.
+        Valid values are AnyCPU, 'Any CPU', x86, Win32, x64, amd64, and ARM64.
 
         The default is $env:PROCESSOR_ARCHITECTURE, i.e., the architecture of the current
         OS.
 
         amd64 is equivalent to x64
-        AnyCPU and 'Any CPU' and Win32 are equivalent to x86
+        Win32 is equivalent to x86
+        'Any CPU' is equivalent to AnyCPU
+        For AnyCPU, the script sets the RuntimeIdentifier of a project build or a publish from $env:PROCESSOR_ARCHITECTURE.
 
     -Configuration <String>
         The build configuration
